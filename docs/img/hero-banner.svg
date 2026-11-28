@@ -60,7 +60,7 @@
   <!-- Feature pills row -->
   <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5" font-weight="700">
     <rect x="48" y="218" width="136" height="34" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#8b5cf6" stroke-opacity="0.45"/>
-    <text x="116" y="239" text-anchor="middle" fill="#ede9fe">10 3D-виджетов</text>
+    <text x="116" y="239" text-anchor="middle" fill="#ede9fe">21 3D-виджет</text>
 
     <rect x="194" y="218" width="148" height="34" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.45"/>
     <text x="268" y="239" text-anchor="middle" fill="#e0f2fe">6 стилей рендера</text>

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import * as THREE from '../assets/vendor/three/three.module.min.js';
 import { mergeConfig, DEFAULT_CONFIG, STYLES, BUILT_IN_DA_APP, LABEL_FONTS } from '../assets/js/core/config.js';
 import { encodePayload, decodePayload, decodeHash, buildObsUrl } from '../assets/js/core/codec.js';
 import { createAlertQueue } from '../assets/js/core/queue.js';
@@ -8,9 +9,16 @@ import { formatMoney, computeDonationPower, escapeHtml } from '../assets/js/core
 import { parseCentrifugoFrame } from '../assets/js/da/centrifugo.js';
 import { buildAuthorizeUrl, parseAuthCallback, inspectJwtToken } from '../assets/js/da/oauth.js';
 import { createDAApiClient } from '../assets/js/da/api.js';
-import { VESSEL_PROFILES, buildProfileLUT, sampleInnerRadius } from '../assets/js/gfx/profiles.js';
-import { Spring1D, SloshPendulum2D, MultiModeJiggle } from '../assets/js/gfx/physics.js';
+import * as profiles from '../assets/js/gfx/profiles.js';
+import * as physics from '../assets/js/gfx/physics.js';
+import * as particles from '../assets/js/gfx/particles.js';
+import * as liquid from '../assets/js/gfx/liquid.js';
+import * as volume from '../assets/js/gfx/volume.js';
+import { WIDGETS, WIDGET_MAP, WIDGET_CATEGORIES, getWidgetMeta } from '../assets/js/widgets/registry.js';
 import relayWorker from '../worker/da-relay.js';
+
+const { VESSEL_PROFILES, buildProfileLUT, sampleInnerRadius } = profiles;
+const { Spring1D, SloshPendulum2D, MultiModeJiggle } = physics;
 
 test('config: mergeConfig validates and merges partial configs safely', () => {
   const widgetMeta = {
@@ -291,3 +299,167 @@ test('api: uses X-DA-Token immediately for built-in relay and falls back on stri
     globalThis.fetch = origFetch;
   }
 });
+
+test('widgets registry: all 21 widgets have unique ids/icons, valid categories, palettes, schemas, and codec round-trip', async () => {
+  assert.equal(WIDGETS.length, 21);
+  const validCats = new Set(WIDGET_CATEGORIES.map((c) => c.id).filter((id) => id !== 'all'));
+  const seenIds = new Set();
+  const seenIcons = new Set();
+  const hexRe = /^#[0-9a-f]{6}$/i;
+
+  for (const w of WIDGETS) {
+    assert.ok(!seenIds.has(w.id), `Duplicate widget id: ${w.id}`);
+    seenIds.add(w.id);
+    assert.ok(!seenIcons.has(w.icon), `Duplicate widget icon: ${w.icon} on ${w.id}`);
+    seenIcons.add(w.icon);
+    assert.equal(WIDGET_MAP[w.id], w);
+    assert.equal(getWidgetMeta(w.id), w);
+    assert.ok(validCats.has(w.category), `Invalid category ${w.category} on ${w.id}`);
+    assert.equal(typeof w.create, 'function');
+    for (const k of ['liquid', 'glow', 'glass', 'accent']) {
+      assert.match(w.defaultPalette[k], hexRe, `Invalid defaultPalette.${k} on ${w.id}`);
+    }
+    for (const [pk, spec] of Object.entries(w.schema)) {
+      if (spec.type === 'range') {
+        assert.ok(spec.def >= spec.min && spec.def <= spec.max, `Out-of-range default for ${w.id}.${pk}`);
+      } else if (spec.type === 'toggle') {
+        assert.equal(typeof spec.def, 'boolean', `Non-boolean toggle default for ${w.id}.${pk}`);
+      }
+    }
+
+    const cfg = mergeConfig({ widget: w.id, palette: { ...w.defaultPalette } }, w);
+    const enc = await encodePayload(cfg, DEFAULT_CONFIG);
+    const dec = await decodePayload(enc);
+    assert.equal(dec.widget, w.id);
+  }
+});
+
+test('widgets headless Three.js smoke test: all 21 widgets mount, update, handle donations, and dispose cleanly', () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  globalThis.window = { devicePixelRatio: 1 };
+  const noop = () => {};
+  const mockCtx2D = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: 'center',
+    textBaseline: 'middle',
+    shadowColor: '',
+    shadowBlur: 0,
+    fillRect: noop,
+    clearRect: noop,
+    beginPath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    closePath: noop,
+    stroke: noop,
+    fill: noop,
+    arc: noop,
+    fillText: noop,
+    strokeText: noop,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    rotate: noop,
+    createRadialGradient: () => ({ addColorStop: noop }),
+    createLinearGradient: () => ({ addColorStop: noop }),
+  };
+  globalThis.document = {
+    createElement: () => ({ width: 512, height: 512, getContext: () => mockCtx2D }),
+  };
+
+  const dummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const mockMaterials = {
+    getBokehTexture: () => dummyTex,
+    getBubbleTexture: () => dummyTex,
+    getStarTexture: () => dummyTex,
+    getSnowflakeTexture: () => dummyTex,
+    getCorkTextures: () => ({ map: dummyTex, bumpMap: dummyTex }),
+    getWoodTextures: () => ({ map: dummyTex, bumpMap: dummyTex }),
+    getHammeredBumpTexture: () => dummyTex,
+    createOpticalGlassMaterial: (tint = '#ffffff', opts = {}) =>
+      new THREE.MeshPhysicalMaterial({ color: new THREE.Color(tint), attenuationColor: new THREE.Color(tint), ...opts }),
+    createCorkMaterial: (tint = '#c79b6b') => new THREE.MeshStandardMaterial({ color: new THREE.Color(tint) }),
+    createWoodMaterial: (tint = '#a96c3a') => new THREE.MeshStandardMaterial({ color: new THREE.Color(tint) }),
+    createBrassMaterial: (tint = '#e6b85c') => new THREE.MeshStandardMaterial({ color: new THREE.Color(tint) }),
+    createCastIronMaterial: (tint = '#272a34') => new THREE.MeshStandardMaterial({ color: new THREE.Color(tint) }),
+    createWaxMaterial: (tint = '#b91c1c') => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(tint) }),
+    dispose: () => {},
+  };
+
+  const mockStudio = {
+    setCoreLight: () => {},
+  };
+
+  const ctx = {
+    THREE,
+    materials: mockMaterials,
+    liquid,
+    particles,
+    volume,
+    physics,
+    profiles,
+    studio: mockStudio,
+    camera: new THREE.PerspectiveCamera(34, 1, 0.1, 40),
+    getRaymarchSteps: () => 24,
+    getPixelRatio: () => 1,
+  };
+
+  try {
+    for (const meta of WIDGETS) {
+      const cfg = mergeConfig({ widget: meta.id, palette: { ...meta.defaultPalette } }, meta);
+      const inst = meta.create(ctx, cfg);
+      assert.ok(inst && inst.object3d instanceof THREE.Object3D, `${meta.id}: missing object3d`);
+      assert.equal(typeof inst.applyConfig, 'function', `${meta.id}: missing applyConfig`);
+      assert.equal(typeof inst.setLevel, 'function', `${meta.id}: missing setLevel`);
+      assert.equal(typeof inst.donate, 'function', `${meta.id}: missing donate`);
+      assert.equal(typeof inst.update, 'function', `${meta.id}: missing update`);
+      assert.equal(typeof inst.dispose, 'function', `${meta.id}: missing dispose`);
+
+      inst.applyConfig(cfg);
+      inst.setLevel(0.25);
+      for (let f = 0; f < 8; f++) inst.update(1 / 60, f / 60);
+      inst.donate({ id: 99, username: 'Tester', amount: 1000, currency: 'RUB', message: 'GG!' }, 1.25);
+      inst.setLevel(0.85);
+      for (let f = 8; f < 30; f++) inst.update(1 / 60, f / 60);
+
+      // Verify finite transforms and GLSL ES 1.00 sanity across every mesh in the widget
+      inst.object3d.traverse((obj) => {
+        for (const v of [obj.position.x, obj.position.y, obj.position.z, obj.scale.x, obj.scale.y, obj.scale.z]) {
+          assert.ok(Number.isFinite(v), `${meta.id}: non-finite transform on ${obj.type}`);
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+        for (const m of mats) {
+          if (m.isShaderMaterial) {
+            assert.ok(!/\binverse\s*\(/.test(m.vertexShader), `${meta.id}: GLSL ES 1.00 forbids inverse() in vertex shader!`);
+            assert.ok(!/\binverse\s*\(/.test(m.fragmentShader), `${meta.id}: GLSL ES 1.00 forbids inverse() in fragment shader!`);
+          }
+        }
+      });
+
+      // Specific Hourglass regression check: opaque sand stream + uFlipSign uniform present
+      if (meta.id === 'hourglass') {
+        let foundFlipUniform = false;
+        let foundOpaqueStream = false;
+        inst.object3d.traverse((obj) => {
+          if (obj.material?.uniforms?.uFlipSign) foundFlipUniform = true;
+          if (obj.geometry?.type === 'CylinderGeometry' && obj.material?.transparent === false && obj.material?.emissive) {
+            foundOpaqueStream = true;
+          }
+        });
+        assert.ok(foundFlipUniform, 'hourglass: missing uFlipSign gravity uniform');
+        assert.ok(foundOpaqueStream, 'hourglass: falling sand stream must be opaque (transparent: false)');
+      }
+
+      inst.dispose();
+    }
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
+});
+
