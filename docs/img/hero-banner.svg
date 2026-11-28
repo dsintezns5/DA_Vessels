@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 300" width="1100" height="300" role="img" aria-label="DA Vessels 3D — Живые 3D-виджеты донатов для DonationAlerts и OBS Studio">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090c18"/>
+      <stop offset="55%" stop-color="#0f1328"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </linearGradient>
+    <radialGradient id="glowPurple" cx="18%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#7c3aed" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="86%" cy="52%" r="48%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="liquidGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a855f7"/>
+      <stop offset="55%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer rounded card -->
+  <rect x="2" y="2" width="1096" height="296" rx="24" fill="url(#bg)" stroke="url(#borderGrad)" stroke-width="2"/>
+  <rect x="2" y="2" width="1096" height="296" rx="24" fill="url(#glowPurple)"/>
+  <rect x="2" y="2" width="1096" height="296" rx="24" fill="url(#glowCyan)"/>
+
+  <!-- Subtle dot grid on right -->
+  <g fill="#94a3b8" opacity="0.12">
+    <circle cx="770" cy="54" r="2"/><circle cx="806" cy="54" r="2"/><circle cx="842" cy="54" r="2"/><circle cx="878" cy="54" r="2"/><circle cx="914" cy="54" r="2"/><circle cx="950" cy="54" r="2"/><circle cx="986" cy="54" r="2"/><circle cx="1022" cy="54" r="2"/>
+    <circle cx="770" cy="90" r="2"/><circle cx="806" cy="90" r="2"/><circle cx="842" cy="90" r="2"/><circle cx="878" cy="90" r="2"/><circle cx="914" cy="90" r="2"/><circle cx="950" cy="90" r="2"/><circle cx="986" cy="90" r="2"/><circle cx="1022" cy="90" r="2"/>
+    <circle cx="770" cy="126" r="2"/><circle cx="806" cy="126" r="2"/><circle cx="842" cy="126" r="2"/><circle cx="878" cy="126" r="2"/><circle cx="914" cy="126" r="2"/><circle cx="950" cy="126" r="2"/><circle cx="986" cy="126" r="2"/><circle cx="1022" cy="126" r="2"/>
+    <circle cx="770" cy="162" r="2"/><circle cx="806" cy="162" r="2"/><circle cx="842" cy="162" r="2"/><circle cx="878" cy="162" r="2"/><circle cx="914" cy="162" r="2"/><circle cx="950" cy="162" r="2"/><circle cx="986" cy="162" r="2"/><circle cx="1022" cy="162" r="2"/>
+    <circle cx="770" cy="198" r="2"/><circle cx="806" cy="198" r="2"/><circle cx="842" cy="198" r="2"/><circle cx="878" cy="198" r="2"/><circle cx="914" cy="198" r="2"/><circle cx="950" cy="198" r="2"/><circle cx="986" cy="198" r="2"/><circle cx="1022" cy="198" r="2"/>
+    <circle cx="770" cy="234" r="2"/><circle cx="806" cy="234" r="2"/><circle cx="842" cy="234" r="2"/><circle cx="878" cy="234" r="2"/><circle cx="914" cy="234" r="2"/><circle cx="950" cy="234" r="2"/><circle cx="986" cy="234" r="2"/><circle cx="1022" cy="234" r="2"/>
+  </g>
+
+  <!-- Left Content -->
+  <!-- Status pill -->
+  <rect x="48" y="38" width="420" height="30" rx="15" fill="#10b981" fill-opacity="0.14" stroke="#34d399" stroke-opacity="0.45"/>
+  <circle cx="66" cy="53" r="4.5" fill="#34d399"/>
+  <text x="80" y="58" fill="#a7f3d0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="13" font-weight="700">Бесплатный онлайн-конструктор · GitHub Pages</text>
+
+  <!-- Brand title -->
+  <text x="48" y="122" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="50" font-weight="800" letter-spacing="-1">DA Vessels · 3D</text>
+
+  <!-- Friendly subtitle -->
+  <text x="48" y="162" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="20" font-weight="500">Живые 3D-виджеты донатов для DonationAlerts и OBS Studio</text>
+  <text x="48" y="191" fill="#94a3b8" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15" font-weight="400">Настройте дизайн в браузере, войдите в DonationAlerts в 1 клик и вставьте ссылку в OBS</text>
+
+  <!-- Feature pills row -->
+  <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5" font-weight="700">
+    <rect x="48" y="218" width="136" height="34" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#8b5cf6" stroke-opacity="0.45"/>
+    <text x="116" y="239" text-anchor="middle" fill="#ede9fe">21 3D-виджет</text>
+
+    <rect x="194" y="218" width="148" height="34" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#38bdf8" stroke-opacity="0.45"/>
+    <text x="268" y="239" text-anchor="middle" fill="#e0f2fe">6 стилей рендера</text>
+
+    <rect x="352" y="218" width="194" height="34" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#a855f7" stroke-opacity="0.45"/>
+    <text x="449" y="239" text-anchor="middle" fill="#f3e8ff">10 шрифтов (кириллица)</text>
+
+    <rect x="556" y="218" width="212" height="34" rx="10" fill="#ffffff" fill-opacity="0.06" stroke="#34d399" stroke-opacity="0.45"/>
+    <text x="662" y="239" text-anchor="middle" fill="#d1fae5">100% прозрачный фон OBS</text>
+  </g>
+
+  <!-- Right Brand Emblem (project favicon motif, geometric vector logo) -->
+  <g transform="translate(835, 38)">
+    <!-- Outer orbital rings -->
+    <circle cx="105" cy="112" r="96" fill="none" stroke="#8b5cf6" stroke-opacity="0.22" stroke-width="1.5" stroke-dasharray="6 6"/>
+    <circle cx="105" cy="112" r="76" fill="url(#brandGrad)" fill-opacity="0.12" stroke="#38bdf8" stroke-opacity="0.32" stroke-width="1.5"/>
+
+    <!-- Brand badge matching index.html favicon -->
+    <rect x="49" y="56" width="112" height="112" rx="28" fill="url(#brandGrad)" opacity="0.95"/>
+    <!-- Flask silhouette -->
+    <path d="M92 78h26v12l19 36a23 23 0 0 1-20.5 33.4h-23A23 23 0 0 1 73 126l19-36V78z" fill="#ffffff" fill-opacity="0.94"/>
+    <!-- Glowing elixir inside -->
+    <path d="M84 127h42l4.8 9.6A14.5 14.5 0 0 1 117.8 156H92.2a14.5 14.5 0 0 1-13-19.4L84 127z" fill="url(#liquidGrad)"/>
+    <!-- Bubbles inside flask -->
+    <circle cx="98" cy="141" r="3.5" fill="#fde68a"/>
+    <circle cx="111" cy="135" r="2.5" fill="#ffffff" fill-opacity="0.9"/>
+    <circle cx="117" cy="146" r="2" fill="#a5f3fc"/>
+
+    <!-- Decorative sparkles -->
+    <circle cx="176" cy="54" r="5" fill="#ffd166"/>
+    <circle cx="34" cy="162" r="4" fill="#38bdf8"/>
+    <circle cx="184" cy="154" r="3.5" fill="#d8b4fe"/>
+    <circle cx="42" cy="64" r="3" fill="#6ee7b7"/>
+  </g>
+</svg>

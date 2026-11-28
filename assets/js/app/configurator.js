@@ -15,7 +15,7 @@ import { buildAuthorizeUrl, getRedirectUri, inspectJwtToken, DA_APPS_URL } from 
 import { createDAApiClient } from '../da/api.js';
 import { makeDemoDonation } from '../da/source.js';
 import { createEngine } from '../gfx/engine.js';
-import { WIDGETS, getWidgetMeta } from '../widgets/registry.js';
+import { WIDGETS, WIDGET_CATEGORIES, getWidgetMeta } from '../widgets/registry.js';
 import { createLabelsController } from './labels.js';
 
 const RELAY_SNIPPET = `const DA_ORIGIN = 'https://www.donationalerts.com';
@@ -184,6 +184,7 @@ async function initConfigurator() {
 
   // DOM References
   const galleryGrid = document.getElementById('widget-gallery');
+  const categoryTabsEl = document.getElementById('widget-category-tabs');
   const styleRow = document.getElementById('style-picker');
   const schemaRoot = document.getElementById('widget-schema-controls');
   const palettePresetsEl = document.getElementById('palette-presets');
@@ -191,6 +192,7 @@ async function initConfigurator() {
   const obsUrlInput = document.getElementById('obs-url-output');
   const obsUrlMeta = document.getElementById('obs-url-meta');
   const daStatusBox = document.getElementById('da-connection-status');
+  let activeCategory = 'all';
 
   function syncPreviewProgress() {
     if (cfg.mode === 'goal' || cfg.mode === 'session') {
@@ -254,9 +256,35 @@ async function initConfigurator() {
     setTimeout(() => engine.triggerDonation(makeDemoDonation(300, 'RUB'), 0.65), 140);
   }
 
-  // 1. Render Widget Gallery
+  // 1. Render Widget Category Filter & Gallery
+  function renderCategoryTabs() {
+    if (!categoryTabsEl) return;
+    categoryTabsEl.innerHTML = WIDGET_CATEGORIES.map((cat) => {
+      const count = cat.id === 'all' ? WIDGETS.length : WIDGETS.filter((w) => w.category === cat.id).length;
+      const active = cat.id === activeCategory ? 'is-active' : '';
+      return `
+        <button type="button" class="cat-pill ${active}" data-cat-id="${cat.id}">
+          ${escapeHtml(cat.label)} <span class="cat-count">${count}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  categoryTabsEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cat-id]');
+    if (!btn) return;
+    const catId = btn.dataset.catId;
+    if (catId && catId !== activeCategory) {
+      activeCategory = catId;
+      renderCategoryTabs();
+      renderGallery();
+    }
+  });
+
   function renderGallery() {
-    galleryGrid.innerHTML = WIDGETS.map((w) => {
+    renderCategoryTabs();
+    const list = activeCategory === 'all' ? WIDGETS : WIDGETS.filter((w) => w.category === activeCategory);
+    galleryGrid.innerHTML = list.map((w) => {
       const active = w.id === cfg.widget ? 'is-active' : '';
       const tags = w.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
       return `

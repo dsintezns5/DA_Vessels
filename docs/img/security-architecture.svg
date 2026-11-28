@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 240" width="1100" height="240" role="img" aria-label="Схема безопасности и подключения DA Vessels 3D">
+  <defs>
+    <linearGradient id="boxGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f1428"/>
+      <stop offset="100%" stop-color="#131b34"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="1096" height="236" rx="20" fill="#070912" stroke="#334155" stroke-opacity="0.55" stroke-width="1.5"/>
+
+  <text x="34" y="40" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="17" font-weight="800">Почему это безопасно для любого стримера</text>
+  <text x="1066" y="40" text-anchor="end" fill="#6ee7b7" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5" font-weight="700">Нет базы данных · нет хранения токенов · нет client_secret</text>
+
+  <!-- Box 1: Browser / OBS -->
+  <g transform="translate(32, 62)">
+    <rect x="0" y="0" width="286" height="148" rx="14" fill="url(#boxGrad)" stroke="#34d399" stroke-opacity="0.55" stroke-width="1.5"/>
+    <text x="18" y="30" fill="#6ee7b7" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="11.5" font-weight="800">ТОЛЬКО НА ВАШЕМ ПК</text>
+    <text x="18" y="54" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15.5" font-weight="700">Браузер / OBS Studio</text>
+    <text x="18" y="82" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">• Настройки и токен в #hash</text>
+    <text x="18" y="103" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">• GitHub Pages не видит #hash</text>
+    <text x="18" y="124" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">• Каждый стример — свой вход</text>
+  </g>
+
+  <!-- Top path: Browser -> Relay -> DA REST -->
+  <path d="M322 104 H390 M382 97 L391 104 L382 111" fill="none" stroke="#8b5cf6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="356" y="92" text-anchor="middle" fill="#c4b5fd" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="11" font-weight="700">HTTPS</text>
+
+  <!-- Box 2: Stateless CORS Relay -->
+  <g transform="translate(396, 62)">
+    <rect x="0" y="0" width="308" height="84" rx="14" fill="url(#boxGrad)" stroke="#8b5cf6" stroke-opacity="0.55" stroke-width="1.5"/>
+    <text x="18" y="26" fill="#c4b5fd" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="11" font-weight="800">ПРОЗРАЧНЫЙ CORS-РЕЛЕЙ</text>
+    <text x="18" y="48" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="14" font-weight="700">Cloudflare Worker (3 пути API)</text>
+    <text x="18" y="69" fill="#94a3b8" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="11.5">Без логов и БД · только старт сессии</text>
+  </g>
+
+  <path d="M708 104 H776 M768 97 L777 104 L768 111" fill="none" stroke="#8b5cf6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="742" y="92" text-anchor="middle" fill="#c4b5fd" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="11" font-weight="700">Bearer</text>
+
+  <!-- Direct WebSocket bottom path -->
+  <path d="M322 178 H776 M768 171 L777 178 L768 185 M330 171 L321 178 L330 185" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-dasharray="6 4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="405" y="162" width="290" height="32" rx="16" fill="#0c1b2e" stroke="#38bdf8" stroke-opacity="0.55"/>
+  <text x="550" y="182" text-anchor="middle" fill="#bae6fd" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12" font-weight="700">Прямой WebSocket донатов (Live)</text>
+
+  <!-- Box 3: DonationAlerts -->
+  <g transform="translate(782, 62)">
+    <rect x="0" y="0" width="286" height="148" rx="14" fill="url(#boxGrad)" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1.5"/>
+    <text x="18" y="30" fill="#fcd34d" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="11.5" font-weight="800">ОФИЦИАЛЬНЫЙ API</text>
+    <text x="18" y="54" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15.5" font-weight="700">DonationAlerts</text>
+    <text x="18" y="82" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">• OAuth 2.0 (без client_secret)</text>
+    <text x="18" y="103" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">• Канал $alerts:donation_&lt;id&gt;</text>
+    <text x="18" y="124" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">• Канал $goals:goal_&lt;id&gt;</text>
+  </g>
+</svg>

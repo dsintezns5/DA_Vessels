@@ -921,16 +921,18 @@ export function createHourglassWidget(ctx, initialCfg) {
   }
 
   // Sparkling sand shader (reused for upper & lower inner sand chambers)
-  function createSandChamber(isUpper) {
-    const y0 = isUpper ? 0.04 : -1.11;
-    const y1 = isUpper ? 1.11 : -0.04;
+  // Always aligns gravity to physical DOWN using uFlipSign (+1 upright, -1 flipped 180°),
+  // AND includes a solid conical/funnel surface cap so the sand looks full & dense from any angle.
+  function createSandChamber(isChamberA) {
+    const y0 = isChamberA ? 0.04 : -1.11;
+    const y1 = isChamberA ? 1.11 : -0.04;
     const pts = buildLathePoints(THREE, profile, {
       yMin: y0,
       yMax: y1,
-      wallOffset: profile.wall + 0.012,
+      wallOffset: profile.wall + 0.015,
       segments: 36,
-      closeBottom: !isUpper,
-      closeTop: isUpper,
+      closeBottom: !isChamberA,
+      closeTop: isChamberA,
     });
     const geo = new THREE.LatheGeometry(pts, 48);
     const mat = new THREE.ShaderMaterial({
@@ -938,8 +940,9 @@ export function createHourglassWidget(ctx, initialCfg) {
       transparent: false,
       uniforms: {
         uTime: { value: 0 },
-        uFill: { value: isUpper ? 0.45 : 0.55 },
-        uIsUpper: { value: isUpper ? 1.0 : 0.0 },
+        uFill: { value: isChamberA ? 0.45 : 0.55 },
+        uIsChamberA: { value: isChamberA ? 1.0 : 0.0 },
+        uFlipSign: { value: 1.0 },
         uFlash: { value: 0 },
         uColorSand: { value: new THREE.Color(cfg.palette.liquid) },
         uColorGlow: { value: new THREE.Color(cfg.palette.glow) },
@@ -960,7 +963,8 @@ export function createHourglassWidget(ctx, initialCfg) {
       fragmentShader: /* glsl */ `
         uniform float uTime;
         uniform float uFill;
-        uniform float uIsUpper;
+        uniform float uIsChamberA;
+        uniform float uFlipSign;
         uniform float uFlash;
         uniform vec3 uColorSand;
         uniform vec3 uColorGlow;
@@ -976,48 +980,67 @@ export function createHourglassWidget(ctx, initialCfg) {
         }
 
         void main() {
+          if (uFill < 0.015) discard;
+          // Gravity-aligned height: wy > 0 is physically ABOVE waist, wy < 0 is physically BELOW waist
+          float wy = vLocal.y * uFlipSign;
           float r = length(vLocal.xz);
-          if (uIsUpper > 0.5) {
-            // Upper bulb drains downward with an inverted funnel dimple
-            float topY = 0.05 + uFill * 0.96 + r * 0.22;
-            if (vLocal.y > topY || uFill < 0.02) discard;
+          bool physicallyUpper = (uIsChamberA > 0.5) ? (uFlipSign > 0.0) : (uFlipSign < 0.0);
+
+          if (physicallyUpper) {
+            // Upper bulb drains downward through waist (wy = 0.04) with a subtle central dimple
+            float surfaceY = 0.05 + uFill * 0.96 + r * 0.16;
+            if (wy > surfaceY) discard;
           } else {
-            // Lower bulb piles up into a graceful central sand cone
-            float coneTop = -1.10 + uFill * 0.98 - r * 0.34;
-            if (vLocal.y > coneTop || uFill < 0.02) discard;
+            // Lower bulb piles up from the floor (wy = -1.11) into a central sand cone
+            float coneTop = -1.11 + uFill * 1.02 - r * 0.28;
+            if (wy > coneTop) discard;
           }
 
           vec3 N = normalize(vWorldN);
           if (!gl_FrontFacing) N = -N;
-          vec3 V = normalize(vViewDir);
-          vec3 L = normalize(vec3(0.55, 0.8, 0.55));
+          vec3 L = normalize(vec3(0.55, 0.85, 0.55));
           float diff = clamp(dot(N, L) * 0.55 + 0.45, 0.0, 1.0);
 
           // Fine glittering golden sand grains
-          float grain = hash3(floor(vLocal * 42.0));
-          float glint = pow(max(grain, 0.0001), 10.0) * (0.85 + 0.5 * sin(uTime * 6.0 + grain * 40.0));
-          vec3 base = mix(uColorSand * 0.65, uColorSand * 1.25, diff);
+          float grain = hash3(floor(vLocal * 44.0));
+          float glint = pow(max(grain, 0.0001), 9.0) * (0.85 + 0.5 * sin(uTime * 6.0 + grain * 40.0));
+          vec3 base = mix(uColorSand * 0.62, uColorSand * 1.24, diff);
           base += mix(uColorGlow, uColorAccent, 0.5) * (glint * 1.35 + uFlash * 0.65);
           gl_FragColor = vec4(base, 1.0);
         }
       `,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    return { mesh, material: mat };
+
+    // Solid opaque top surface cap (cone when filling at bottom, subtle funnel when draining at top)
+    const capGeo = new THREE.ConeGeometry(1.0, 0.26, 36, 1, false);
+    const capMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(cfg.palette.liquid),
+      emissive: new THREE.Color(cfg.palette.glow),
+      emissiveIntensity: 0.28,
+      roughness: 0.52,
+      metalness: 0.18,
+      transparent: false,
+    });
+    const capMesh = new THREE.Mesh(capGeo, capMat);
+    return { mesh, material: mat, capMesh, capMat };
   }
 
   const upperSand = createSandChamber(true);
   const lowerSand = createSandChamber(false);
-  flipPivot.add(upperSand.mesh);
-  flipPivot.add(lowerSand.mesh);
+  flipPivot.add(upperSand.mesh, upperSand.capMesh);
+  flipPivot.add(lowerSand.mesh, lowerSand.capMesh);
 
-  // Shimmering falling sand thread through the narrow waist
-  const streamMat = new THREE.MeshBasicMaterial({
+  // Shimmering falling sand thread (transparent: false so it renders clearly inside optical glass!)
+  const streamMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(cfg.palette.glow),
-    transparent: true,
-    opacity: 0.9,
+    emissive: new THREE.Color(cfg.palette.glow),
+    emissiveIntensity: 0.9,
+    roughness: 0.3,
+    metalness: 0.1,
+    transparent: false,
   });
-  const streamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 1.02, 10), streamMat);
+  const streamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 1.02, 10), streamMat);
   streamMesh.position.y = -0.52;
   flipPivot.add(streamMesh);
 
@@ -1043,10 +1066,13 @@ export function createHourglassWidget(ctx, initialCfg) {
     glass.material.attenuationColor.set(cfg.palette.glass);
     brassMat.color.set(cfg.palette.accent);
     streamMat.color.set(cfg.palette.glow);
+    streamMat.emissive.set(cfg.palette.glow);
     for (const s of [upperSand, lowerSand]) {
       s.material.uniforms.uColorSand.value.set(cfg.palette.liquid);
       s.material.uniforms.uColorGlow.value.set(cfg.palette.glow);
       s.material.uniforms.uColorAccent.value.set(cfg.palette.accent);
+      s.capMat.color.set(cfg.palette.liquid);
+      s.capMat.emissive.set(cfg.palette.glow);
     }
     if (goalLevel === null) {
       progress = cfg.params.fill ?? 0.5;
@@ -1101,21 +1127,52 @@ export function createHourglassWidget(ctx, initialCfg) {
     }
 
     const flippedParity = Math.round(rotZ / Math.PI) % 2 !== 0;
-    const upperAmt = flippedParity ? progress : 1.0 - progress;
-    const lowerAmt = flippedParity ? 1.0 - progress : progress;
+    const flipSign = flippedParity ? -1.0 : 1.0;
+    const drainAmt = clamp(1.0 - progress, 0.02, 0.96);
+    const fillAmt = clamp(progress, 0.02, 0.96);
+
+    const upperAmt = flippedParity ? fillAmt : drainAmt;
+    const lowerAmt = flippedParity ? drainAmt : fillAmt;
 
     upperSand.material.uniforms.uTime.value = t;
-    upperSand.material.uniforms.uFill.value = clamp(upperAmt, 0.02, 0.96);
+    upperSand.material.uniforms.uFill.value = upperAmt;
+    upperSand.material.uniforms.uFlipSign.value = flipSign;
     upperSand.material.uniforms.uFlash.value = flashEnergy;
 
     lowerSand.material.uniforms.uTime.value = t;
-    lowerSand.material.uniforms.uFill.value = clamp(lowerAmt, 0.02, 0.96);
+    lowerSand.material.uniforms.uFill.value = lowerAmt;
+    lowerSand.material.uniforms.uFlipSign.value = flipSign;
     lowerSand.material.uniforms.uFlash.value = flashEnergy;
 
-    const flowing = (flippedParity ? lowerAmt : upperAmt) > 0.04;
+    // Position solid sand caps (gentle funnel on draining bulb, peaked pile on filling bulb)
+    const updateCap = (chamber, amt, isPhysUpper) => {
+      chamber.capMesh.visible = amt > 0.04;
+      if (!chamber.capMesh.visible) return;
+      if (isPhysUpper) {
+        const wy = 0.05 + amt * 0.96;
+        const r = Math.max(0.06, sampleInnerRadius(profile, wy) - 0.015);
+        chamber.capMesh.position.y = wy * flipSign;
+        // Funnel points toward waist (down in world space => flip when flipSign > 0, upright when flipSign < 0)
+        chamber.capMesh.rotation.x = flipSign > 0 ? Math.PI : 0;
+        chamber.capMesh.scale.set(r, 0.32, r);
+      } else {
+        const wyBase = -1.11 + amt * 0.88;
+        const r = Math.max(0.08, sampleInnerRadius(profile, Math.abs(wyBase)) - 0.015);
+        chamber.capMesh.position.y = (wyBase + 0.09) * flipSign;
+        // Mound peak points upward in world space (upright when flipSign > 0, flipped when flipSign < 0)
+        chamber.capMesh.rotation.x = flipSign > 0 ? 0 : Math.PI;
+        chamber.capMesh.scale.set(r, 0.45 + amt * 0.55, r);
+      }
+      chamber.capMat.emissiveIntensity = 0.28 + flashEnergy * 0.45;
+    };
+    updateCap(upperSand, upperAmt, !flippedParity);
+    updateCap(lowerSand, lowerAmt, flippedParity);
+
+    const flowing = drainAmt > 0.04;
     streamMesh.visible = flowing;
     streamMesh.position.y = flippedParity ? 0.52 : -0.52;
     streamMesh.scale.set(1 + flashEnergy * 0.5, 1, 1 + flashEnergy * 0.5);
+    streamMat.emissiveIntensity = 0.9 + flashEnergy * 1.2;
 
     studio.setCoreLight(cfg.palette.glow, 1.8 + flashEnergy * 2.5);
 
