@@ -1,13 +1,26 @@
 import { escapeHtml, formatMoney, truncateText, clamp } from '../core/format.js';
 
+function resolveAutoFont(cfg) {
+  if (cfg.style === 'pixel' || cfg.style === 'ps1') return 'pixel';
+  if (cfg.style === 'neon') return 'cyber';
+  if (cfg.style === 'toon') return 'comic';
+  if (cfg.widget === 'potion' || cfg.widget === 'cauldron' || cfg.widget === 'crystal' || cfg.widget === 'hourglass') {
+    return 'fantasy';
+  }
+  return 'modern';
+}
+
 function resolveFontClass(cfg) {
   const pref = cfg.labels && cfg.labels.font ? cfg.labels.font : 'auto';
-  if (pref !== 'auto') return `font-${pref}`;
-  if (cfg.style === 'pixel' || cfg.style === 'ps1') return 'font-pixel';
-  if (cfg.widget === 'potion' || cfg.widget === 'cauldron' || cfg.widget === 'crystal' || cfg.widget === 'hourglass') {
-    return 'font-fantasy';
-  }
-  return 'font-modern';
+  const id = pref === 'auto' ? resolveAutoFont(cfg) : pref;
+  return `font-${id}`;
+}
+
+function resolveGoalFontClass(cfg) {
+  const pref = cfg.labels && cfg.labels.goalFont ? cfg.labels.goalFont : 'inherit';
+  if (pref === 'inherit') return '';
+  const id = pref === 'auto' ? resolveAutoFont(cfg) : pref;
+  return `goal-font-${id}`;
 }
 
 /**
@@ -48,9 +61,14 @@ export function createLabelsController(containerEl) {
 
     containerEl.className = `da-labels pos-${labels.position || 'bottom'} ${resolveFontClass(cfg)} style-${cfg.style || 'cinematic'}`;
     containerEl.style.setProperty('--lbl-scale', String(clamp(labels.scale ?? 1, 0.6, 1.8)));
+    containerEl.style.setProperty('--goal-title-size', `${Math.round(clamp(labels.goalTitleSize ?? 22, 12, 56))}px`);
+    containerEl.style.setProperty('--goal-num-size', `${Math.round(clamp(labels.goalNumbersSize ?? 16, 12, 40))}px`);
     containerEl.style.setProperty('--lbl-liquid', palette.liquid || '#7c3aed');
     containerEl.style.setProperty('--lbl-glow', palette.glow || '#d8b4fe');
     containerEl.style.setProperty('--lbl-accent', palette.accent || '#ffd166');
+
+    const goalFontCls = resolveGoalFontClass(cfg);
+    goalEl.className = goalFontCls ? `da-goal-bar ${goalFontCls}` : 'da-goal-bar';
 
     containerEl.hidden = labels.show === false;
 

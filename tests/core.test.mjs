@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { mergeConfig, DEFAULT_CONFIG, STYLES } from '../assets/js/core/config.js';
+import { mergeConfig, DEFAULT_CONFIG, STYLES, BUILT_IN_DA_APP, LABEL_FONTS } from '../assets/js/core/config.js';
 import { encodePayload, decodePayload, decodeHash, buildObsUrl } from '../assets/js/core/codec.js';
 import { createAlertQueue } from '../assets/js/core/queue.js';
 import { formatMoney, computeDonationPower, escapeHtml } from '../assets/js/core/format.js';
@@ -27,6 +27,7 @@ test('config: mergeConfig validates and merges partial configs safely', () => {
       palette: { liquid: 'not-a-color', accent: '#AABBCC' },
       params: { fill: 99, dipper: false },
       fx: { bloom: -5, pixelScale: 10 },
+      labels: { font: 'bold', goalFont: 'unbounded', goalTitleSize: 44, goalNumbersSize: 24 },
       behavior: { autoRotate: true, donateSpin: false, rotateSpeed: 9.5 },
     },
     widgetMeta
@@ -40,10 +41,17 @@ test('config: mergeConfig validates and merges partial configs safely', () => {
   assert.equal(cfg.params.dipper, false);
   assert.equal(cfg.fx.bloom, 0);
   assert.equal(cfg.fx.pixelScale, 10);
+  assert.equal(cfg.labels.font, 'bold');
+  assert.equal(cfg.labels.goalFont, 'unbounded');
+  assert.equal(cfg.labels.goalTitleSize, 44);
+  assert.equal(cfg.labels.goalNumbersSize, 24);
   assert.equal(cfg.behavior.autoRotate, true);
   assert.equal(cfg.behavior.donateSpin, false);
   assert.equal(cfg.behavior.rotateSpeed, 3.0); // clamped to max
+  assert.equal(cfg.source.clientId, BUILT_IN_DA_APP.clientId);
+  assert.equal(cfg.source.relay, BUILT_IN_DA_APP.relay);
   assert.equal(STYLES.length, 6);
+  assert.ok(LABEL_FONTS.length >= 10);
 });
 
 test('codec: round-trips config via deflate-raw + base64url and strips clientId from OBS URL', async () => {
@@ -221,13 +229,14 @@ test('oauth: encodes scopes with %20, parses fragment without corrupting +, insp
   assert.equal(inspectJwtToken('short_api_key').isJwt, false);
 });
 
-test('worker/da-relay.js: enforces route allowlist, OPTIONS preflight, trailing slash origin, and Bearer auth', async () => {
+test('worker/da-relay.js: enforces route allowlist, OPTIONS preflight, X-DA-Token, trailing slash origin, and Bearer auth', async () => {
   const preflight = await relayWorker.fetch(
     new Request('https://relay.test/api/v1/user/oauth', { method: 'OPTIONS', headers: { Origin: 'https://me.github.io' } }),
     { ALLOWED_ORIGIN: 'https://me.github.io/' }
   );
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), 'https://me.github.io');
+  assert.ok((preflight.headers.get('Access-Control-Allow-Headers') || '').includes('X-DA-Token'));
 
   const health = await relayWorker.fetch(new Request('https://relay.test/health', { method: 'GET' }), {});
   assert.equal(health.status, 200);

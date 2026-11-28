@@ -1,5 +1,33 @@
 export const CONFIG_VERSION = 1;
 
+/**
+ * Public shared DonationAlerts OAuth App & stateless CORS relay.
+ * Note: OAuth Client ID (App ID) is public by design in OAuth 2.0 Implicit Grant —
+ * each streamer authorizes their OWN DonationAlerts account and keeps their own token
+ * strictly in their browser & OBS #hash. The relay holds no secrets or user state.
+ */
+export const BUILT_IN_DA_APP = {
+  clientId: '23558',
+  relay: 'https://odd-butterfly-e71a.bezon000.workers.dev',
+};
+
+export const LABEL_FONTS = [
+  { id: 'auto', label: 'Авто (под 3D-стиль)' },
+  { id: 'modern', label: 'Современный (Inter)' },
+  { id: 'rubik', label: 'Чистый стрим (Rubik)' },
+  { id: 'bold', label: 'Жирный геймерский (Russo One)' },
+  { id: 'unbounded', label: 'Широкий дисплей (Unbounded)' },
+  { id: 'rounded', label: 'Мягкий округлый (Comfortaa)' },
+  { id: 'fantasy', label: 'Фэнтези / Антиква (Cormorant)' },
+  { id: 'pixel', label: 'Пиксельный 8-bit (Press Start 2P)' },
+  { id: 'cyber', label: 'Киберпанк / Техно (Tektur)' },
+  { id: 'comic', label: 'Игровой комикс (Balsamiq Sans)' },
+  { id: 'hand', label: 'Рукописный (Marck Script)' },
+];
+
+export const LABEL_FONT_IDS = LABEL_FONTS.map((f) => f.id);
+export const GOAL_FONT_IDS = ['inherit', ...LABEL_FONT_IDS];
+
 export const STYLES = [
   {
     id: 'cinematic',
@@ -156,6 +184,9 @@ export const DEFAULT_CONFIG = {
     amount: true,
     message: true,
     font: 'auto',
+    goalFont: 'inherit',
+    goalTitleSize: 22,
+    goalNumbersSize: 16,
     scale: 1.0,
     position: 'bottom',
   },
@@ -172,9 +203,9 @@ export const DEFAULT_CONFIG = {
     rotateSpeed: 1.0,
   },
   source: {
-    kind: 'demo',
-    relay: '',
-    clientId: '',
+    kind: 'da',
+    relay: BUILT_IN_DA_APP.relay,
+    clientId: BUILT_IN_DA_APP.clientId,
   },
 };
 
@@ -266,7 +297,10 @@ export function mergeConfig(partial = {}, widgetMeta = null) {
     name: labels.name !== undefined ? Boolean(labels.name) : base.labels.name,
     amount: labels.amount !== undefined ? Boolean(labels.amount) : base.labels.amount,
     message: labels.message !== undefined ? Boolean(labels.message) : base.labels.message,
-    font: ['auto', 'modern', 'pixel', 'fantasy'].includes(labels.font) ? labels.font : base.labels.font,
+    font: LABEL_FONT_IDS.includes(labels.font) ? labels.font : base.labels.font,
+    goalFont: GOAL_FONT_IDS.includes(labels.goalFont) ? labels.goalFont : base.labels.goalFont,
+    goalTitleSize: clampNum(labels.goalTitleSize, 12, 56, base.labels.goalTitleSize),
+    goalNumbersSize: clampNum(labels.goalNumbersSize, 12, 40, base.labels.goalNumbersSize),
     scale: clampNum(labels.scale, 0.6, 1.8, base.labels.scale),
     position: ['bottom', 'top'].includes(labels.position) ? labels.position : base.labels.position,
   };
@@ -286,10 +320,12 @@ export function mergeConfig(partial = {}, widgetMeta = null) {
   };
 
   const s = isPlainObject(src.source) ? src.source : {};
+  const rawRelay = typeof s.relay === 'string' ? s.relay.trim().replace(/\/+$/, '') : '';
+  const rawClientId = typeof s.clientId === 'string' ? s.clientId.trim() : '';
   base.source = {
     kind: ['demo', 'da'].includes(s.kind) ? s.kind : base.source.kind,
-    relay: typeof s.relay === 'string' ? s.relay.trim().replace(/\/+$/, '') : '',
-    clientId: typeof s.clientId === 'string' ? s.clientId.trim() : '',
+    relay: rawRelay || BUILT_IN_DA_APP.relay,
+    clientId: rawClientId || BUILT_IN_DA_APP.clientId,
   };
 
   return base;

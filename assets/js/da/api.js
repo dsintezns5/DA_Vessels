@@ -25,13 +25,17 @@ function normalizeRelayBase(relayUrl) {
   }
 }
 
-async function rawRequest(baseUrl, path, { method = 'GET', token, body } = {}) {
+async function rawRequest(baseUrl, path, { method = 'GET', token, body, useCustomHeader = false } = {}) {
   const cleanToken = cleanAccessToken(token);
   const url = `${baseUrl}${path}`;
   const headers = {
-    Authorization: `Bearer ${cleanToken}`,
     Accept: 'application/json',
   };
+  if (useCustomHeader) {
+    headers['X-DA-Token'] = cleanToken;
+  } else {
+    headers.Authorization = `Bearer ${cleanToken}`;
+  }
   const init = { method, headers, mode: 'cors', cache: 'no-store' };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -71,15 +75,19 @@ async function rawRequest(baseUrl, path, { method = 'GET', token, body } = {}) {
     } else if (!jwt.isJwt && cleanToken.length < 60) {
       hint = ' Похоже, сохранён не OAuth access_token (возможно API-ключ или токен виджета). Нажмите «Забыть токен» и войдите через «Подключить DonationAlerts».';
     } else if (upstreamMsg === 'No token' || upstreamMsg.includes('Missing Bearer')) {
-      hint = ' Воркер не получил заголовок Authorization.';
+      hint = ' Воркер не получил заголовок Authorization (часто его вырезает AdGuard/антивирус/прокси). Отключите фильтрацию для домена воркера или обновите код Cloudflare Worker (поддержка X-DA-Token).';
     }
 
     const detailSuffix = upstreamMsg ? ` [${upstreamMsg}${upstreamHost ? ` @ ${upstreamHost}` : ''}]` : '';
-    console.warn('[da-api] 401 Unauthorized', { url, upstreamMsg, upstreamHost, jwt });
+    console.warn('[da-api] 401 Unauthorized', { url, upstreamMsg, upstreamHost, jwt, useCustomHeader });
 
     throw new DAApiError(
       `Ошибка авторизации DonationAlerts (401)${detailSuffix}.${hint || ' Переподключите аккаунт и обновите код Cloudflare Worker.'}`,
-      { code: 'unauthorized', status: 401, details: { json, text, upstreamHost, jwt } }
+      {
+        code: upstreamMsg === 'No token' || upstreamMsg.includes('Missing Bearer') ? 'auth_header_stripped' : 'unauthorized',
+        status: 401,
+        details: { json, text, upstreamHost, jwt },
+      }
     );
   }
   if (res.status === 429) {
@@ -97,6 +105,7 @@ async function rawRequest(baseUrl, path, { method = 'GET', token, body } = {}) {
 
 export function createDAApiClient({ token, relay = '' } = {}) {
   const cleanRelay = normalizeRelayBase(relay);
+  let preferCustomHeader = false;
 
   async function request(path, opts = {}) {
     if (!token) {
@@ -107,8 +116,19 @@ export function createDAApiClient({ token, relay = '' } = {}) {
     // and only fall back to direct if relay itself fails on network.
     if (cleanRelay) {
       try {
-        return await rawRequest(cleanRelay, path, { ...opts, token });
+        return await rawRequest(cleanRelay, path, { ...opts, token, useCustomHeader: preferCustomHeader });
       } catch (relayErr) {
+        // If AdGuard/proxy stripped Authorization, retry once with X-DA-Token (supported by updated Worker)
+        if (!preferCustomHeader && relayErr instanceof DAApiError && relayErr.code === 'auth_header_stripped') {
+          try {
+            const res = await rawRequest(cleanRelay, path, { ...opts, token, useCustomHeader: true });
+            preferCustomHeader = true;
+            return res;
+          } catch {
+            // Fall through and throw the clear original auth_header_stripped hint
+            throw relayErr;
+          }
+        }
         if (relayErr instanceof DAApiError && !relayErr.corsBlocked) {
           throw relayErr;
         }

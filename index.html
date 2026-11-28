@@ -14,8 +14,14 @@
       content="Конструктор 3D WebGL2-виджетов для DonationAlerts и OBS: волшебное зелье, стеклянное яблоко с сиропом, мёд, упругий слайм, объёмное пламя, пушистое облако, кристалл и 6 художественных стилей включая пиксель-арт."
     />
     <style>[hidden]{display:none!important}</style>
-    <link rel="stylesheet" href="./assets/css/widget.css?v=3" />
-    <link rel="stylesheet" href="./assets/css/app.css?v=3" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@400;700&family=Comfortaa:wght@500;700&family=Cormorant+Garamond:wght@600;700&family=Inter:wght@500;700;800&family=Marck+Script&family=Press+Start+2P&family=Rubik:wght@500;700;800&family=Russo+One&family=Tektur:wght@600;700&family=Unbounded:wght@600;800&display=swap"
+    />
+    <link rel="stylesheet" href="./assets/css/widget.css?v=4" />
+    <link rel="stylesheet" href="./assets/css/app.css?v=4" />
   </head>
   <body>
     <header class="topbar">
@@ -233,14 +239,50 @@
                 </select>
               </div>
 
-              <div id="goal-settings-box" class="field-grid-2" hidden>
-                <div class="field-row">
-                  <label for="beh-goal-title">Название цели</label>
-                  <input type="text" id="beh-goal-title" class="input" maxlength="60" value="Цель стрима" />
+              <div id="goal-settings-box" class="goal-settings-stack" hidden>
+                <div class="field-grid-2">
+                  <div class="field-row">
+                    <label for="beh-goal-title">Название цели</label>
+                    <input type="text" id="beh-goal-title" class="input" maxlength="60" value="Цель стрима" />
+                  </div>
+                  <div class="field-row">
+                    <label for="beh-goal-target">Целевая сумма</label>
+                    <input type="number" id="beh-goal-target" class="input" min="1" step="100" value="10000" />
+                  </div>
                 </div>
+
                 <div class="field-row">
-                  <label for="beh-goal-target">Целевая сумма</label>
-                  <input type="number" id="beh-goal-target" class="input" min="1" step="100" value="10000" />
+                  <label for="lbl-goal-font">Шрифт названия цели</label>
+                  <select id="lbl-goal-font" class="input">
+                    <option value="inherit">Как у подписей доната</option>
+                    <option value="auto">Авто (под 3D-стиль)</option>
+                    <option value="modern">Современный (Inter)</option>
+                    <option value="rubik">Чистый стрим (Rubik)</option>
+                    <option value="bold">Жирный геймерский (Russo One)</option>
+                    <option value="unbounded">Широкий дисплей (Unbounded)</option>
+                    <option value="rounded">Мягкий округлый (Comfortaa)</option>
+                    <option value="fantasy">Фэнтези / Антиква (Cormorant)</option>
+                    <option value="pixel">Пиксельный 8-bit (Press Start 2P)</option>
+                    <option value="cyber">Киберпанк / Техно (Tektur)</option>
+                    <option value="comic">Игровой комикс (Balsamiq Sans)</option>
+                    <option value="hand">Рукописный (Marck Script)</option>
+                  </select>
+                </div>
+
+                <div class="field-range">
+                  <div class="field-label">
+                    <span>Размер шрифта названия цели</span>
+                    <output id="lbl-goal-title-size-out">22 px</output>
+                  </div>
+                  <input type="range" id="lbl-goal-title-size" min="12" max="56" step="1" value="22" />
+                </div>
+
+                <div class="field-range">
+                  <div class="field-label">
+                    <span>Размер суммы и прогресса цели</span>
+                    <output id="lbl-goal-num-size-out">16 px</output>
+                  </div>
+                  <input type="range" id="lbl-goal-num-size" min="12" max="40" step="1" value="16" />
                 </div>
               </div>
 
@@ -309,12 +351,19 @@
 
               <div class="field-grid-2">
                 <div class="field-row">
-                  <label for="lbl-font">Шрифт</label>
+                  <label for="lbl-font">Шрифт подписей</label>
                   <select id="lbl-font" class="input">
-                    <option value="auto">Авто (под стиль)</option>
-                    <option value="modern">Современный</option>
-                    <option value="fantasy">Фэнтези</option>
-                    <option value="pixel">Пиксельный</option>
+                    <option value="auto">Авто (под 3D-стиль)</option>
+                    <option value="modern">Современный (Inter)</option>
+                    <option value="rubik">Чистый стрим (Rubik)</option>
+                    <option value="bold">Жирный геймерский (Russo One)</option>
+                    <option value="unbounded">Широкий дисплей (Unbounded)</option>
+                    <option value="rounded">Мягкий округлый (Comfortaa)</option>
+                    <option value="fantasy">Фэнтези / Антиква (Cormorant)</option>
+                    <option value="pixel">Пиксельный 8-bit (Press Start 2P)</option>
+                    <option value="cyber">Киберпанк / Техно (Tektur)</option>
+                    <option value="comic">Игровой комикс (Balsamiq Sans)</option>
+                    <option value="hand">Рукописный (Marck Script)</option>
                   </select>
                 </div>
                 <div class="field-row">
@@ -328,10 +377,10 @@
 
               <div class="field-range">
                 <div class="field-label">
-                  <span>Размер подписей</span>
+                  <span>Общий масштаб подписей</span>
                   <output id="lbl-scale-out">100%</output>
                 </div>
-                <input type="range" id="lbl-scale" min="0.6" max="1.6" step="0.05" value="1" />
+                <input type="range" id="lbl-scale" min="0.6" max="1.8" step="0.05" value="1" />
               </div>
             </div>
           </div>
@@ -341,41 +390,24 @@
             <div class="group-box">
               <h3 class="group-title">Источник событий</h3>
               <div class="source-segmented">
-                <button type="button" data-source-kind="demo" class="is-active">Демо-режим</button>
-                <button type="button" data-source-kind="da">DonationAlerts (Live)</button>
+                <button type="button" data-source-kind="da" class="is-active">DonationAlerts (Live)</button>
+                <button type="button" data-source-kind="demo">Демо-режим</button>
               </div>
               <p class="help-note">
-                В демо-режиме виджет работает сразу без входа — удобно настроить 3D и проверить в OBS.
-                Переключите на <strong>DonationAlerts (Live)</strong> для приёма реальных донатов в реальном времени через Centrifugo WebSocket.
+                Подключение к <strong>DonationAlerts (Live)</strong> уже настроено — просто войдите в свой аккаунт DA в один клик.
+                Демо-режим подходит, чтобы протестировать 3D-виджет в OBS без авторизации.
               </p>
             </div>
 
-            <div id="da-live-fields" class="group-box" hidden>
+            <div id="da-live-fields" class="group-box">
               <h3 class="group-title">Подключение аккаунта DonationAlerts</h3>
 
               <div id="da-connection-status" class="da-status" data-state="disconnected"></div>
 
-              <div class="field-row">
-                <label>1. Зарегистрируйте приложение в <a id="da-apps-link" href="https://www.donationalerts.com/application/clients" target="_blank" rel="noopener">кабинете DA</a> с этим точным Redirect URL:</label>
-                <div class="input-copy-row">
-                  <input type="text" id="da-redirect-uri" class="input" readonly />
-                  <button type="button" id="btn-copy-redirect" class="btn btn-sm">Копировать</button>
-                </div>
-              </div>
-
-              <div class="field-row">
-                <label for="da-client-id">2. App ID (Client ID) из DonationAlerts (Secret не нужен!)</label>
-                <input type="text" id="da-client-id" class="input" placeholder="Например: 12345" />
-              </div>
-
-              <div class="field-row">
-                <label for="da-relay-url">3. URL вашего CORS-релея (Cloudflare Worker)</label>
-                <input type="url" id="da-relay-url" class="input" placeholder="https://da-relay.yourname.workers.dev" />
-                <p class="help-note">
-                  REST API DonationAlerts не отдаёт CORS-заголовки для GitHub Pages, поэтому для 2 стартовых запросов
-                  нужен личный бесплатный воркер (сам WebSocket донатов идёт напрямую в DA).
-                </p>
-              </div>
+              <p class="help-note" style="margin:0 0 10px;">
+                Настраивать приложение и релей <strong>не нужно</strong> — просто нажмите кнопку ниже, чтобы подключить свой аккаунт.
+                Ваш токен хранится только в вашем браузере и в вашей личной ссылке OBS.
+              </p>
 
               <div class="modal-actions">
                 <button type="button" id="btn-da-oauth" class="btn btn-primary">Подключить DonationAlerts</button>
@@ -383,24 +415,60 @@
                 <button type="button" id="btn-da-forget" class="btn btn-danger btn-sm">Забыть токен</button>
               </div>
 
-              <details class="code-details">
-                <summary>Ввести access_token вручную (если уже есть)</summary>
-                <div class="input-copy-row">
-                  <input type="password" id="da-manual-token" class="input" placeholder="Вставьте OAuth access_token" />
-                  <button type="button" id="btn-save-manual-token" class="btn btn-sm">Сохранить</button>
-                </div>
-              </details>
+              <div class="help-note" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(124,58,237,.12);border:1px solid rgba(167,139,250,.28);">
+                💡 <strong>Как проверить реальный донат в OBS:</strong> кнопка «Сделать тестовое оповещение» в DA срабатывает только для штатного виджета DA и не приходит в API.
+                Чтобы проверить 3D-виджет, откройте
+                <a href="https://www.donationalerts.com/dashboard/donations" target="_blank" rel="noopener">раздел донатов / сообщений DA</a>
+                → нажмите <strong>«Добавить платное сообщение»</strong> (и включите показ в виджете).
+              </div>
 
-              <details class="code-details">
-                <summary>Код бесплатного CORS-релея для Cloudflare Workers (2 минуты)</summary>
-                <p class="help-note">
-                  Откройте Cloudflare Dashboard → Workers &amp; Pages → Create Worker, вставьте код и нажмите Deploy.
-                  Токен не сохраняется и не логируется, разрешены строго 3 пути DonationAlerts.
+              <details class="code-details" style="margin-top:12px;">
+                <summary>Расширенные настройки (своё приложение DA, релей или ручной токен)</summary>
+                <p class="help-note" style="margin-top:8px;">
+                  Обычным пользователям менять эти поля не нужно: по умолчанию используются встроенные App ID <code>23558</code> и общий CORS-релей.
                 </p>
-                <button type="button" id="btn-copy-relay-code" class="btn btn-sm" style="margin-top:8px;">
-                  Скопировать код worker/da-relay.js
+
+                <div class="field-row" style="margin-top:10px;">
+                  <label>Redirect URL (если создаёте своё приложение в <a id="da-apps-link" href="https://www.donationalerts.com/application/clients" target="_blank" rel="noopener">кабинете DA</a>):</label>
+                  <div class="input-copy-row">
+                    <input type="text" id="da-redirect-uri" class="input" readonly />
+                    <button type="button" id="btn-copy-redirect" class="btn btn-sm">Копировать</button>
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <label for="da-client-id">App ID (Client ID) из DonationAlerts (Secret не нужен)</label>
+                  <input type="text" id="da-client-id" class="input" placeholder="23558" />
+                </div>
+
+                <div class="field-row">
+                  <label for="da-relay-url">URL CORS-релея (Cloudflare Worker)</label>
+                  <input type="url" id="da-relay-url" class="input" placeholder="https://odd-butterfly-e71a.bezon000.workers.dev" />
+                </div>
+
+                <button type="button" id="btn-da-reset-defaults" class="btn btn-sm" style="margin-bottom:10px;">
+                  Вернуть встроенные App ID и релей
                 </button>
-                <pre id="relay-code-preview" class="code-pre"></pre>
+
+                <div class="field-row">
+                  <label for="da-manual-token">Ввести access_token вручную (если уже есть)</label>
+                  <div class="input-copy-row">
+                    <input type="password" id="da-manual-token" class="input" placeholder="Вставьте OAuth access_token" />
+                    <button type="button" id="btn-save-manual-token" class="btn btn-sm">Сохранить</button>
+                  </div>
+                </div>
+
+                <details class="code-details" style="margin-top:10px;">
+                  <summary>Код Cloudflare Worker релея (worker/da-relay.js)</summary>
+                  <p class="help-note">
+                    Cloudflare Dashboard → Workers &amp; Pages → Create Worker → вставьте код и нажмите Deploy.
+                    Поддерживает обход блокировки заголовка Authorization (через <code>X-DA-Token</code>), ничего не хранит и не логирует.
+                  </p>
+                  <button type="button" id="btn-copy-relay-code" class="btn btn-sm" style="margin-top:8px;">
+                    Скопировать код worker/da-relay.js
+                  </button>
+                  <pre id="relay-code-preview" class="code-pre"></pre>
+                </details>
               </details>
             </div>
           </div>
@@ -461,6 +529,6 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="./assets/js/app/configurator.js?v=3"></script>
+    <script type="module" src="./assets/js/app/configurator.js?v=4"></script>
   </body>
 </html>
