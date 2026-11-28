@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 250" width="1100" height="250" role="img" aria-label="Как начать за 3 простых шага: Настройте 3D-виджет, подключите DonationAlerts в 1 клик, вставьте ссылку в OBS">
+  <defs>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d1122"/>
+      <stop offset="100%" stop-color="#111830"/>
+    </linearGradient>
+    <linearGradient id="numGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="arrowGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="1096" height="246" rx="20" fill="#070912" stroke="#334155" stroke-opacity="0.55" stroke-width="1.5"/>
+
+  <text x="34" y="42" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="18" font-weight="800">Запуск за 1 минуту — 3 простых шага</text>
+  <text x="1066" y="42" text-anchor="end" fill="#94a3b8" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="13" font-weight="600">Без скачивания программ и без настройки серверов</text>
+
+  <!-- Step 1 -->
+  <g transform="translate(32, 64)">
+    <rect x="0" y="0" width="316" height="154" rx="16" fill="url(#cardBg)" stroke="#7c3aed" stroke-opacity="0.45" stroke-width="1.5"/>
+    <rect x="18" y="18" width="34" height="34" rx="10" fill="url(#numGrad)"/>
+    <text x="35" y="41" text-anchor="middle" fill="#ffffff" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="17" font-weight="800">1</text>
+    <text x="62" y="40" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15" font-weight="700">Настройте 3D-виджет</text>
+    <text x="18" y="78" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">Выберите 1 из 10 3D-форм, стиль</text>
+    <text x="18" y="97" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">(Кино, Пиксель, Аниме, Неон…),</text>
+    <text x="18" y="116" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">цвета, шрифт и размер цели.</text>
+    <text x="18" y="140" fill="#a78bfa" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="11.5" font-weight="700">Живой предпросмотр в браузере</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <path d="M356 141 H384 M376 133 L385 141 L376 149" fill="none" stroke="url(#arrowGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 2 -->
+  <g transform="translate(392, 64)">
+    <rect x="0" y="0" width="316" height="154" rx="16" fill="url(#cardBg)" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5"/>
+    <rect x="18" y="18" width="34" height="34" rx="10" fill="url(#numGrad)"/>
+    <text x="35" y="41" text-anchor="middle" fill="#ffffff" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="17" font-weight="800">2</text>
+    <text x="62" y="40" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15" font-weight="700">Войдите в DonationAlerts</text>
+    <text x="18" y="78" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">Нажмите «Подключить DA» и войдите</text>
+    <text x="18" y="97" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">в свой аккаунт — ничего настраивать</text>
+    <text x="18" y="116" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">вручную не нужно.</text>
+    <text x="18" y="140" fill="#38bdf8" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="11.5" font-weight="700">Токен хранится только у вас</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <path d="M716 141 H744 M736 133 L745 141 L736 149" fill="none" stroke="url(#arrowGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 3 -->
+  <g transform="translate(752, 64)">
+    <rect x="0" y="0" width="316" height="154" rx="16" fill="url(#cardBg)" stroke="#34d399" stroke-opacity="0.45" stroke-width="1.5"/>
+    <rect x="18" y="18" width="34" height="34" rx="10" fill="url(#numGrad)"/>
+    <text x="35" y="41" text-anchor="middle" fill="#ffffff" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="17" font-weight="800">3</text>
+    <text x="62" y="40" fill="#f8fafc" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="15" font-weight="700">Вставьте ссылку в OBS</text>
+    <text x="18" y="78" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">Скопируйте ссылку и добавьте</text>
+    <text x="18" y="97" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">источник «Браузер» (600 × 600).</text>
+    <text x="18" y="116" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="12.5">Фон уже на 100% прозрачный!</text>
+    <text x="18" y="140" fill="#34d399" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="11.5" font-weight="700">Мгновенная реакция на донаты</text>
+  </g>
+</svg>
