@@ -99,6 +99,7 @@ export function createCentrifugoClient({
   let reconnectAttempt = 0;
   let reconnectTimer = null;
   let pingTimer = null;
+  let refreshTimer = null;
   let protocolVersion = 2;
   let pendingConnectId = null;
   const subscribedChannels = new Set();
@@ -122,6 +123,30 @@ export function createCentrifugoClient({
       clearInterval(pingTimer);
       pingTimer = null;
     }
+    if (refreshTimer) {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    }
+  }
+
+  function scheduleSessionRefresh(ttlSec) {
+    if (refreshTimer) clearTimeout(refreshTimer);
+    // DonationAlerts Centrifugo tokens typically expire around 10 minutes;
+    // proactively reconnect slightly early so long streams never go silent.
+    const refreshSec =
+      Number.isFinite(ttlSec) && ttlSec > 60
+        ? Math.max(60, Math.min(540, Math.floor(ttlSec * 0.8)))
+        : 540;
+    refreshTimer = setTimeout(() => {
+      if (stopped) return;
+      if (ws) {
+        try {
+          ws.close();
+        } catch {
+          // ignore
+        }
+      }
+    }, refreshSec * 1000);
   }
 
   function startKeepalive() {
@@ -149,7 +174,7 @@ export function createCentrifugoClient({
     }, delaySec * 1000 + jitterMs);
   }
 
-  async function handleConnectSuccess(clientUuid, version, info) {
+  async function handleConnectSuccess(clientUuid, version, info, rawConnect = null) {
     protocolVersion = version;
     try {
       const channelTokens = await info.subscribe(clientUuid);
@@ -169,6 +194,7 @@ export function createCentrifugoClient({
 
       reconnectAttempt = 0;
       startKeepalive();
+      scheduleSessionRefresh(rawConnect && typeof rawConnect.ttl === 'number' ? rawConnect.ttl : null);
       emitStatus('connected', `Подключено (${subscribedChannels.size} кан.)`);
       if (typeof onConnected === 'function') {
         onConnected({ clientUuid, channels: [...subscribedChannels] });
@@ -198,7 +224,7 @@ export function createCentrifugoClient({
     try {
       info = await getConnectionInfo();
     } catch (err) {
-      if (err && (err.code === 'unauthorized' || err.code === 'no_token')) {
+      if (err && (err.code === 'unauthorized' || err.code === 'auth_header_stripped' || err.code === 'no_token')) {
         emitStatus('auth_error', err.message);
         return;
       }
@@ -239,7 +265,7 @@ export function createCentrifugoClient({
         if (frame.kind === 'ping') {
           sendJson({});
         } else if (frame.kind === 'connect_ok') {
-          handleConnectSuccess(frame.client, frame.version, info);
+          handleConnectSuccess(frame.client, frame.version, info, frame.raw);
         } else if (frame.kind === 'error' && frame.id === pendingConnectId && !triedV4) {
           // Retry with Centrifugo v4 handshake if server ever migrates
           triedV4 = true;
@@ -248,6 +274,9 @@ export function createCentrifugoClient({
             connect: { token: info.socketToken },
             id: pendingConnectId,
           });
+        } else if (frame.kind === 'error') {
+          const errMsg = frame.error && frame.error.message ? frame.error.message : 'Ошибка канала Centrifugo';
+          emitStatus('error', errMsg);
         } else if (frame.kind === 'publication') {
           if (typeof onPublication === 'function') {
             onPublication(frame.channel, frame.data);

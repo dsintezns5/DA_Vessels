@@ -4,6 +4,7 @@ import {
   MODES,
   PALETTE_PRESETS,
   DEFAULT_CONFIG,
+  BUILT_IN_DA_APP,
   mergeConfig,
   cloneConfig,
 } from '../core/config.js';
@@ -42,7 +43,7 @@ export default {
     const cors = {
       'Access-Control-Allow-Origin': allowOrigin,
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Headers': 'Authorization, X-DA-Token, Content-Type',
       'Access-Control-Expose-Headers': 'X-Relay-Upstream-Status, X-Relay-Upstream-Host',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin',
@@ -55,7 +56,11 @@ export default {
     }
     const methods = ALLOWED.get(path);
     if (!methods || !methods.has(req.method)) return new Response('{"error":"Forbidden"}', { status: 403, headers: cors });
-    const auth = req.headers.get('Authorization');
+    let auth = req.headers.get('Authorization');
+    if (!auth || !auth.startsWith('Bearer ')) {
+      const custom = (req.headers.get('X-DA-Token') || '').trim();
+      if (custom) auth = custom.startsWith('Bearer ') ? custom : 'Bearer ' + custom;
+    }
     if (!auth) return new Response('{"error":"No token"}', { status: 401, headers: cors });
     let target = new URL(path, DA_ORIGIN);
     if (url.searchParams.has('page')) target.searchParams.set('page', url.searchParams.get('page'));
@@ -463,10 +468,13 @@ async function initConfigurator() {
     bindCheckbox('lbl-amount', () => cfg.labels.amount, (v) => (cfg.labels.amount = v)),
     bindCheckbox('lbl-message', () => cfg.labels.message, (v) => (cfg.labels.message = v)),
     bindSelectOrInput('lbl-font', () => cfg.labels.font, (v) => (cfg.labels.font = v)),
+    bindSelectOrInput('lbl-goal-font', () => cfg.labels.goalFont, (v) => (cfg.labels.goalFont = v)),
+    bindRange('lbl-goal-title-size', () => cfg.labels.goalTitleSize, (v) => (cfg.labels.goalTitleSize = v), (v) => `${Math.round(v)} px`),
+    bindRange('lbl-goal-num-size', () => cfg.labels.goalNumbersSize, (v) => (cfg.labels.goalNumbersSize = v), (v) => `${Math.round(v)} px`),
     bindSelectOrInput('lbl-position', () => cfg.labels.position, (v) => (cfg.labels.position = v)),
     bindRange('lbl-scale', () => cfg.labels.scale, (v) => (cfg.labels.scale = v), (v) => `${Math.round(v * 100)}%`),
-    bindSelectOrInput('da-client-id', () => cfg.source.clientId, (v) => (cfg.source.clientId = v.trim())),
-    bindSelectOrInput('da-relay-url', () => cfg.source.relay, (v) => (cfg.source.relay = v.trim().replace(/\/+$/, ''))),
+    bindSelectOrInput('da-client-id', () => cfg.source.clientId, (v) => (cfg.source.clientId = v.trim() || BUILT_IN_DA_APP.clientId)),
+    bindSelectOrInput('da-relay-url', () => cfg.source.relay, (v) => (cfg.source.relay = v.trim().replace(/\/+$/, '') || BUILT_IN_DA_APP.relay)),
   ].filter(Boolean);
 
   function updateStyleConditionalUI() {
@@ -610,15 +618,24 @@ async function initConfigurator() {
 
   document.getElementById('btn-da-oauth')?.addEventListener('click', () => {
     try {
+      cfg.source.kind = 'da';
       storage.saveDraft(cfg);
       const url = buildAuthorizeUrl({
-        clientId: cfg.source.clientId,
+        clientId: cfg.source.clientId || BUILT_IN_DA_APP.clientId,
         redirectUri: exactRedirectUri,
       });
       window.location.href = url;
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), 'err');
     }
+  });
+
+  document.getElementById('btn-da-reset-defaults')?.addEventListener('click', () => {
+    cfg.source.clientId = BUILT_IN_DA_APP.clientId;
+    cfg.source.relay = BUILT_IN_DA_APP.relay;
+    syncFormInputs();
+    applyAndSave();
+    toast('Восстановлены встроенные App ID и CORS-релей.', 'ok');
   });
 
   const manualTokenInput = document.getElementById('da-manual-token');
@@ -776,6 +793,8 @@ async function initConfigurator() {
 
   // After returning from DonationAlerts OAuth callback, open the DA tab and auto-verify if relay is set
   if (authStatus === 'ok') {
+    cfg.source.kind = 'da';
+    syncFormInputs();
     tabBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.tabBtn === 'da'));
     tabPanels.forEach((p) => (p.hidden = p.dataset.tabPanel !== 'da'));
     if (daToken && cfg.source.relay) {

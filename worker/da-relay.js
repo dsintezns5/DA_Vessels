@@ -50,7 +50,7 @@ function corsHeaders(request, env) {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': 'Authorization, X-DA-Token, Content-Type',
     'Access-Control-Expose-Headers': 'X-Relay-Upstream-Status, X-Relay-Upstream-Host',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
@@ -92,7 +92,13 @@ export default {
       return jsonError(403, 'Path or method not allowed by relay allowlist.', cors);
     }
 
-    const auth = request.headers.get('Authorization');
+    let auth = request.headers.get('Authorization');
+    if (!auth || !auth.startsWith('Bearer ')) {
+      const customToken = (request.headers.get('X-DA-Token') || '').trim();
+      if (customToken) {
+        auth = customToken.startsWith('Bearer ') ? customToken : `Bearer ${customToken}`;
+      }
+    }
     if (!auth || !auth.startsWith('Bearer ')) {
       return jsonError(401, 'Missing Bearer Authorization header.', cors);
     }

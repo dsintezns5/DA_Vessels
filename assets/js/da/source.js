@@ -69,6 +69,7 @@ export function normalizeGoal(raw) {
 export function createEventSource({ bus, autoDemo = false } = {}) {
   let activeClient = null;
   let demoTimer = null;
+  let pollTimer = null;
   let lastKnownDonationId = 0;
   let connectedOnce = false;
   let apiClient = null;
@@ -81,6 +82,10 @@ export function createEventSource({ bus, autoDemo = false } = {}) {
     if (demoTimer) {
       clearInterval(demoTimer);
       demoTimer = null;
+    }
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
     }
     connectedOnce = false;
   }
@@ -160,6 +165,11 @@ export function createEventSource({ bus, autoDemo = false } = {}) {
       onStatus: (st) => bus.emit('status', st),
       onConnected: () => {
         catchUpDonations();
+        if (pollTimer) clearInterval(pollTimer);
+        // Gentle safety-net poll (2.4 req/min, well under DA 60/min) deduplicated by donation id
+        pollTimer = setInterval(() => {
+          catchUpDonations();
+        }, 25000);
       },
       onPublication: (channel, data) => {
         if (!data || typeof data !== 'object') return;

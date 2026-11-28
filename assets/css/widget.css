@@ -64,47 +64,109 @@ html.obs-overlay, body.obs-overlay {
   flex-direction: column-reverse;
 }
 
-.da-labels.font-modern {
+.da-labels.font-modern,
+.da-goal-bar.goal-font-modern {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-.da-labels.font-fantasy {
-  font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+.da-labels.font-rubik,
+.da-goal-bar.goal-font-rubik {
+  font-family: 'Rubik', 'Segoe UI', Roboto, sans-serif;
+}
+
+.da-labels.font-bold,
+.da-goal-bar.goal-font-bold {
+  font-family: 'Russo One', Impact, 'Arial Black', sans-serif;
   letter-spacing: 0.02em;
 }
 
-.da-labels.font-pixel {
-  font-family: ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
+.da-labels.font-unbounded,
+.da-goal-bar.goal-font-unbounded {
+  font-family: 'Unbounded', 'Montserrat', 'Segoe UI', sans-serif;
+  letter-spacing: 0.01em;
+}
+
+.da-labels.font-rounded,
+.da-goal-bar.goal-font-rounded {
+  font-family: 'Comfortaa', 'Nunito', 'Trebuchet MS', sans-serif;
+}
+
+.da-labels.font-fantasy,
+.da-goal-bar.goal-font-fantasy {
+  font-family: 'Cormorant Garamond', Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+  letter-spacing: 0.03em;
+}
+
+.da-labels.font-pixel,
+.da-goal-bar.goal-font-pixel {
+  font-family: 'Press Start 2P', ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.da-labels.font-cyber,
+.da-goal-bar.goal-font-cyber {
+  font-family: 'Tektur', 'Orbitron', ui-monospace, 'Segoe UI', sans-serif;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
+.da-labels.font-comic,
+.da-goal-bar.goal-font-comic {
+  font-family: 'Balsamiq Sans', 'Comic Sans MS', 'Trebuchet MS', sans-serif;
+}
+
+.da-labels.font-hand,
+.da-goal-bar.goal-font-hand {
+  font-family: 'Marck Script', 'Caveat', 'Segoe Script', cursive;
+  letter-spacing: 0.02em;
+}
+
 .da-goal-bar {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 7px 16px;
-  border-radius: 999px;
-  background: rgba(11, 14, 24, 0.72);
-  border: 1px solid color-mix(in srgb, var(--lbl-glow) 45%, transparent);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), 0 0 20px color-mix(in srgb, var(--lbl-liquid) 32%, transparent);
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 10px 22px;
+  border-radius: 22px;
+  text-align: center;
+  background: rgba(11, 14, 24, 0.76);
+  border: 1.5px solid color-mix(in srgb, var(--lbl-glow) 48%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.48), 0 0 22px color-mix(in srgb, var(--lbl-liquid) 34%, transparent);
   backdrop-filter: blur(10px);
-  font-size: 13px;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .da-goal-title {
-  color: rgba(248, 250, 252, 0.8);
-  font-weight: 600;
+  color: #f8fafc;
+  font-size: var(--goal-title-size, 22px);
+  font-weight: 700;
+  line-height: 1.18;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.72), 0 0 16px color-mix(in srgb, var(--lbl-glow) 35%, transparent);
+}
+
+.da-labels.font-pixel .da-goal-title,
+.da-goal-bar.goal-font-pixel .da-goal-title {
+  line-height: 1.4;
+}
+
+.da-goal-numbers {
+  font-size: var(--goal-num-size, 16px);
+  line-height: 1.25;
 }
 
 .da-goal-numbers strong {
   color: var(--lbl-accent);
   font-weight: 800;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
 }
 
 .da-goal-numbers span {
-  color: rgba(226, 232, 240, 0.78);
+  color: rgba(226, 232, 240, 0.86);
 }
 
 .da-alert-card {
