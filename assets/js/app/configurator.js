@@ -10,7 +10,7 @@ import {
 import { buildObsUrl } from '../core/codec.js';
 import { storage } from '../core/storage.js';
 import { computeDonationPower, clamp, escapeHtml } from '../core/format.js';
-import { buildAuthorizeUrl, getRedirectUri, DA_APPS_URL } from '../da/oauth.js';
+import { buildAuthorizeUrl, getRedirectUri, inspectJwtToken, DA_APPS_URL } from '../da/oauth.js';
 import { createDAApiClient } from '../da/api.js';
 import { makeDemoDonation } from '../da/source.js';
 import { createEngine } from '../gfx/engine.js';
@@ -18,6 +18,12 @@ import { WIDGETS, getWidgetMeta } from '../widgets/registry.js';
 import { createLabelsController } from './labels.js';
 
 const RELAY_SNIPPET = `const DA_ORIGIN = 'https://www.donationalerts.com';
+const ALLOWED_HOSTS = new Set([
+  'www.donationalerts.com',
+  'donationalerts.com',
+  'www.donationalerts.ru',
+  'donationalerts.ru',
+]);
 const ALLOWED = new Map([
   ['/api/v1/user/oauth', new Set(['GET'])],
   ['/api/v1/centrifuge/subscribe', new Set(['POST'])],
@@ -26,12 +32,20 @@ const ALLOWED = new Map([
 
 export default {
   async fetch(req, env) {
-    const origin = (env && env.ALLOWED_ORIGIN) || '*';
+    const rawOrigin = (env && env.ALLOWED_ORIGIN ? String(env.ALLOWED_ORIGIN).trim() : '') || '*';
+    const reqOrigin = (req.headers.get('Origin') || '').replace(/\\/+$/, '');
+    let allowOrigin = rawOrigin;
+    if (rawOrigin !== '*') {
+      const list = rawOrigin.split(',').map((s) => s.trim().replace(/\\/+$/, '')).filter(Boolean);
+      allowOrigin = list.includes(reqOrigin) ? reqOrigin : list[0] || '';
+    }
     const cors = {
-      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Origin': allowOrigin,
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Expose-Headers': 'X-Relay-Upstream-Status, X-Relay-Upstream-Host',
       'Access-Control-Max-Age': '86400',
+      'Vary': 'Origin',
     };
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const url = new URL(req.url);
@@ -43,14 +57,38 @@ export default {
     if (!methods || !methods.has(req.method)) return new Response('{"error":"Forbidden"}', { status: 403, headers: cors });
     const auth = req.headers.get('Authorization');
     if (!auth) return new Response('{"error":"No token"}', { status: 401, headers: cors });
-    const up = new URL(path, DA_ORIGIN);
-    if (url.searchParams.has('page')) up.searchParams.set('page', url.searchParams.get('page'));
-    const headers = { Authorization: auth, Accept: 'application/json' };
+    let target = new URL(path, DA_ORIGIN);
+    if (url.searchParams.has('page')) target.searchParams.set('page', url.searchParams.get('page'));
+    const headers = {
+      Authorization: auth,
+      Accept: 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+      'User-Agent': 'DA-Vessels-Relay/1.1',
+    };
     if (req.method === 'POST') headers['Content-Type'] = req.headers.get('Content-Type') || 'application/json';
-    const res = await fetch(up, { method: req.method, headers, body: req.method === 'POST' ? await req.text() : undefined });
+    const body = req.method === 'POST' ? await req.text() : undefined;
+    let res;
+    for (let i = 0; i < 4; i++) {
+      res = await fetch(target.toString(), { method: req.method, headers, body, redirect: 'manual' });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('Location');
+        if (!loc) break;
+        const next = new URL(loc, target);
+        if (next.protocol !== 'https:' || !ALLOWED_HOSTS.has(next.hostname)) break;
+        target = next;
+        continue;
+      }
+      break;
+    }
     return new Response(await res.arrayBuffer(), {
       status: res.status,
-      headers: { 'Content-Type': res.headers.get('Content-Type') || 'application/json', 'Cache-Control': 'no-store', ...cors },
+      headers: {
+        'Content-Type': res.headers.get('Content-Type') || 'application/json',
+        'Cache-Control': 'no-store',
+        'X-Relay-Upstream-Status': String(res.status),
+        'X-Relay-Upstream-Host': target.hostname,
+        ...cors,
+      },
     });
   },
 };`;
@@ -62,7 +100,7 @@ function toast(message, kind = 'info') {
   el.dataset.kind = kind;
   el.classList.add('is-visible');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('is-visible'), 2800);
+  el._t = setTimeout(() => el.classList.remove('is-visible'), kind === 'err' ? 6000 : 3000);
 }
 
 async function copyText(text, successMsg = 'Скопировано в буфер обмена') {
@@ -528,6 +566,8 @@ async function initConfigurator() {
     copyText(RELAY_SNIPPET, 'Код Cloudflare Worker скопирован!');
   });
 
+  let lastDaVerifyError = '';
+
   function renderDAStatus() {
     if (!daStatusBox) return;
     if (!daToken) {
@@ -551,12 +591,18 @@ async function initConfigurator() {
         </div>
       `;
     } else {
+      const jwt = inspectJwtToken(daToken);
+      let subline = lastDaVerifyError
+        ? lastDaVerifyError
+        : jwt.isJwt && Array.isArray(jwt.scopes)
+          ? `Токен JWT (${jwt.scopes.length} прав: ${jwt.scopes.join(', ') || 'нет'}). Нажмите «Проверить подключение».`
+          : 'Нажмите «Проверить подключение», чтобы проверить профиль и релей.';
       daStatusBox.dataset.state = 'token_only';
       daStatusBox.innerHTML = `
         <div class="da-st-dot"></div>
         <div class="da-st-text">
           <strong>Токен сохранён в текущей сессии</strong>
-          <span>Нажмите «Проверить подключение», чтобы проверить профиль и релей.</span>
+          <span>${escapeHtml(subline)}</span>
         </div>
       `;
     }
@@ -582,8 +628,9 @@ async function initConfigurator() {
       toast('Вставьте access_token в поле выше.', 'warn');
       return;
     }
-    daToken = val;
+    daToken = val.replace(/^Bearer\s+/i, '').trim();
     daProfile = null;
+    lastDaVerifyError = '';
     storage.setToken(daToken);
     storage.setProfile(null);
     if (manualTokenInput) manualTokenInput.value = '';
@@ -594,19 +641,23 @@ async function initConfigurator() {
   document.getElementById('btn-da-forget')?.addEventListener('click', () => {
     daToken = '';
     daProfile = null;
+    lastDaVerifyError = '';
     storage.clearToken();
     renderDAStatus();
     toast('Токен удалён из текущей сессии.', 'info');
   });
 
-  document.getElementById('btn-da-verify')?.addEventListener('click', async () => {
+  async function verifyDAConnection() {
     if (!daToken) {
       toast('Сначала подключите DonationAlerts или сохраните токен.', 'warn');
       return;
     }
     const btn = document.getElementById('btn-da-verify');
-    btn.disabled = true;
-    btn.textContent = 'Проверка…';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Проверка…';
+    }
+    lastDaVerifyError = '';
     try {
       const api = createDAApiClient({ token: daToken, relay: cfg.source.relay });
       const user = await api.getUserOAuth();
@@ -615,12 +666,18 @@ async function initConfigurator() {
       renderDAStatus();
       toast(`Подключено: ${user.name || user.code} (ID #${user.id})!`, 'ok');
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Ошибка проверки токена', 'err');
+      lastDaVerifyError = err instanceof Error ? err.message : 'Ошибка проверки токена';
+      renderDAStatus();
+      toast(lastDaVerifyError, 'err');
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'Проверить подключение';
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Проверить подключение';
+      }
     }
-  });
+  }
+
+  document.getElementById('btn-da-verify')?.addEventListener('click', verifyDAConnection);
 
   // 7. Primary CTA: Generate OBS Link Modal
   let latestObsUrl = '';
@@ -716,6 +773,15 @@ async function initConfigurator() {
   renderSchemaControls();
   syncFormInputs();
   applyAndSave({ remount: true });
+
+  // After returning from DonationAlerts OAuth callback, open the DA tab and auto-verify if relay is set
+  if (authStatus === 'ok') {
+    tabBtns.forEach((b) => b.classList.toggle('is-active', b.dataset.tabBtn === 'da'));
+    tabPanels.forEach((p) => (p.hidden = p.dataset.tabPanel !== 'da'));
+    if (daToken && cfg.source.relay) {
+      verifyDAConnection();
+    }
+  }
 }
 
 initConfigurator();
