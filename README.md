@@ -21,6 +21,37 @@
 
 ---
 
+## Живые примеры 3D-виджетов
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/img/preview-slime.png" alt="Упругий слайм — 3D-виджет DA Vessels" height="250" /><br />
+      <strong>🫧 Упругий слайм</strong><br />
+      <sub>Желейная физика, светящееся ядро, моргающие глазки и румянец</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/img/preview-snowglobe.png" alt="Снежный шар — 3D-виджет DA Vessels" height="250" /><br />
+      <strong>❄️ Снежный шар</strong><br />
+      <sub>Стеклянный купол с преломлением и вихрем из 220 3D-снежинок</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/img/preview-crystal.png" alt="Кристалл-сердце — 3D-виджет DA Vessels" height="250" /><br />
+      <strong>💎 Кристалл-сердце</strong><br />
+      <sub>Фасеточные грани, внутреннее свечение и орбита осколков</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/img/preview-hourglass.png" alt="Песочные часы — 3D-виджет DA Vessels" height="250" /><br />
+      <strong>⏳ Песочные часы</strong><br />
+      <sub>Латунная рама, двойная стеклянная колба и переворот при донате</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Зачем это стримеру?
 
 | ✨ Живое 3D вместо скучных полосок | ⚡ Запуск за 1 минуту |
