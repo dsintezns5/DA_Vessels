@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Инструкция по подключению DonationAlerts и OBS · DA Vessels 3D</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c3aed'/%3E%3Cstop offset='1' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M26 14h12v6l9 18a12 12 0 0 1-10.7 17.4H27.7A12 12 0 0 1 17 38l9-18v-6z' fill='%23fff' fill-opacity='.92'/%3E%3Cpath d='M22 39h20l2.5 5A7.5 7.5 0 0 1 37.8 54H26.2a7.5 7.5 0 0 1-6.7-10L22 39z' fill='%237c3aed'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    />
+    <style>
+      :root {
+        --bg: #070912;
+        --panel: rgba(15, 19, 34, 0.86);
+        --panel-soft: rgba(255, 255, 255, 0.04);
+        --border: rgba(148, 163, 184, 0.2);
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #8b5cf6;
+        --accent-2: #38bdf8;
+        --ok: #34d399;
+        --warn: #fbbf24;
+      }
+
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        background:
+          radial-gradient(1000px 520px at 15% -10%, rgba(124, 58, 237, 0.24), transparent 60%),
+          radial-gradient(900px 520px at 88% 0%, rgba(56, 189, 248, 0.16), transparent 60%),
+          var(--bg);
+        color: var(--text);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        color: #c4b5fd;
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      code {
+        font-family: ui-monospace, 'Cascadia Mono', 'Fira Code', monospace;
+        font-size: 0.9em;
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: rgba(139, 92, 246, 0.18);
+        color: #ede9fe;
+        word-break: break-word;
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 12px 22px;
+        background: rgba(8, 11, 21, 0.86);
+        border-bottom: 1px solid var(--border);
+        backdrop-filter: blur(14px);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--text);
+        font-weight: 800;
+        font-size: 16px;
+      }
+
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        font-size: 18px;
+        background: linear-gradient(135deg, #7c3aed, #38bdf8);
+        box-shadow: 0 6px 18px rgba(124, 58, 237, 0.4);
+      }
+
+      .nav-links {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 600;
+        transition: all 0.15s ease;
+      }
+
+      .btn:hover {
+        text-decoration: none;
+        background: rgba(255, 255, 255, 0.11);
+        border-color: rgba(196, 181, 253, 0.55);
+      }
+
+      .btn-primary {
+        border-color: rgba(167, 139, 250, 0.65);
+        background: linear-gradient(135deg, #7c3aed, #6366f1);
+        box-shadow: 0 6px 20px rgba(124, 58, 237, 0.35);
+      }
+
+      .btn-primary:hover {
+        background: linear-gradient(135deg, #8b5cf6, #6366f1);
+      }
+
+      .wrap {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 34px 20px 64px;
+      }
+
+      .hero {
+        padding: 28px 28px 26px;
+        border-radius: 22px;
+        background: linear-gradient(145deg, rgba(20, 24, 44, 0.92), rgba(12, 16, 30, 0.9));
+        border: 1px solid rgba(167, 139, 250, 0.3);
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+        margin-bottom: 24px;
+      }
+
+      .hero-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #6ee7b7;
+        background: rgba(16, 185, 129, 0.14);
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        margin-bottom: 12px;
+      }
+
+      .hero h1 {
+        margin: 0 0 10px;
+        font-size: clamp(24px, 4vw, 34px);
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+
+      .hero p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 18px;
+      }
+
+      .toc a {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border);
+        color: #e2e8f0;
+      }
+
+      .toc a:hover {
+        text-decoration: none;
+        border-color: rgba(167, 139, 250, 0.65);
+        background: rgba(139, 92, 246, 0.18);
+      }
+
+      .step-card {
+        padding: 24px 26px;
+        border-radius: 18px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        margin-bottom: 18px;
+      }
+
+      .step-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      .step-num {
+        width: 34px;
+        height: 34px;
+        border-radius: 11px;
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 15px;
+        color: #fff;
+        background: linear-gradient(135deg, #7c3aed, #38bdf8);
+        flex-shrink: 0;
+      }
+
+      .step-head h2 {
+        margin: 0;
+        font-size: 20px;
+        line-height: 1.25;
+      }
+
+      .step-card p {
+        margin: 0 0 12px;
+        color: #cbd5e1;
+        font-size: 14.5px;
+      }
+
+      .step-card p:last-child {
+        margin-bottom: 0;
+      }
+
+      .step-list {
+        margin: 0 0 12px;
+        padding-left: 20px;
+        color: #e2e8f0;
+        font-size: 14.5px;
+      }
+
+      .step-list li {
+        margin-bottom: 8px;
+      }
+
+      .step-list li:last-child {
+        margin-bottom: 0;
+      }
+
+      .callout {
+        padding: 13px 16px;
+        border-radius: 12px;
+        font-size: 13.5px;
+        line-height: 1.55;
+        margin-top: 12px;
+      }
+
+      .callout.info {
+        background: rgba(56, 189, 248, 0.1);
+        border: 1px solid rgba(56, 189, 248, 0.34);
+        color: #e0f2fe;
+      }
+
+      .callout.ok {
+        background: rgba(16, 185, 129, 0.11);
+        border: 1px solid rgba(52, 211, 153, 0.36);
+        color: #d1fae5;
+      }
+
+      .callout.warn {
+        background: rgba(245, 158, 11, 0.11);
+        border: 1px solid rgba(251, 191, 36, 0.38);
+        color: #fef3c7;
+      }
+
+      .params-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 10px;
+        margin: 14px 0;
+      }
+
+      .param-pill {
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--panel-soft);
+        border: 1px solid var(--border);
+      }
+
+      .param-pill span {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 3px;
+      }
+
+      .param-pill strong {
+        font-size: 14px;
+        color: #f8fafc;
+      }
+
+      .faq-item {
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: var(--panel-soft);
+        border: 1px solid var(--border);
+        margin-bottom: 10px;
+      }
+
+      .faq-item:last-child {
+        margin-bottom: 0;
+      }
+
+      .faq-item summary {
+        cursor: pointer;
+        font-weight: 700;
+        font-size: 14.5px;
+        color: #f8fafc;
+      }
+
+      .faq-item p,
+      .faq-item ul {
+        margin: 10px 0 0;
+        color: #cbd5e1;
+        font-size: 13.5px;
+      }
+
+      .faq-item ul {
+        padding-left: 18px;
+      }
+
+      .faq-item li {
+        margin-bottom: 5px;
+      }
+
+      .footer-cta {
+        margin-top: 28px;
+        padding: 22px 24px;
+        border-radius: 18px;
+        background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(56, 189, 248, 0.14));
+        border: 1px solid rgba(167, 139, 250, 0.35);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .footer-cta h3 {
+        margin: 0 0 4px;
+        font-size: 17px;
+      }
+
+      .footer-cta p {
+        margin: 0;
+        color: #cbd5e1;
+        font-size: 13.5px;
+      }
+
+      @media (max-width: 640px) {
+        .topbar {
+          padding: 10px 14px;
+        }
+        .wrap {
+          padding: 20px 14px 48px;
+        }
+        .hero,
+        .step-card {
+          padding: 18px 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark" aria-hidden="true">🧪</span>
+        <span>DA Vessels · Инструкция</span>
+      </a>
+      <div class="nav-links">
+        <a class="btn btn-primary" href="./index.html">← Вернуться в конструктор</a>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <div class="hero-badge">⚡ Подключение за 1 минуту · без серверов и ключей</div>
+        <h1>Как подключить DA Vessels 3D к DonationAlerts и OBS</h1>
+        <p>
+          Пошаговое руководство: настройте 3D-виджет, подключите свой аккаунт DonationAlerts в один клик и добавьте прозрачный оверлей в OBS Studio.
+        </p>
+        <nav class="toc" aria-label="Разделы инструкции">
+          <a href="#step-1">1. Настройка внешнего вида</a>
+          <a href="#step-2">2. Подключение DonationAlerts</a>
+          <a href="#step-3">3. Добавление в OBS Studio</a>
+          <a href="#step-4">4. Как проверить работу</a>
+          <a href="#faq">Частые вопросы (FAQ)</a>
+          <a href="#self-host">Для разработчиков</a>
+        </nav>
+      </section>
+
+      <!-- STEP 1 -->
+      <section id="step-1" class="step-card">
+        <div class="step-head">
+          <div class="step-num">1</div>
+          <h2>Настройте 3D-виджет, стиль и шрифты</h2>
+        </div>
+        <ol class="step-list">
+          <li>
+            Откройте <a href="./index.html">конструктор DA Vessels 3D</a> и на вкладке <strong>«Форма и стиль»</strong> выберите 3D-объект (<em>Волшебное зелье</em>, <em>Снежный шар</em>, <em>Упругий слайм</em>, <em>Стеклянное яблоко</em>, <em>Пламя</em> и др.) и художественный стиль (<em>Кино 3D</em>, <em>Пиксель-арт</em>, <em>Аниме</em>, <em>PS1</em>, <em>Неон</em>, <em>Глина</em>).
+          </li>
+          <li>
+            На вкладке <strong>«Цвета и детали»</strong> подберите палитру, уникальные параметры формы (например, интенсивность снега или вязкость) и поведение вращения (<em>Автовращение</em> / <em>Вращение при донате</em>).
+          </li>
+          <li>
+            На вкладке <strong>«Режим и подписи»</strong> выберите режим работы:
+            <strong>Алерт</strong> (реакция на каждый донат), <strong>Цель сбора</strong> (наполнение сосуда к целевой сумме) или <strong>За стрим</strong> (накопление суммы за текущую сессию OBS).
+            Для цели можно сразу настроить <strong>название цели</strong>, <strong>размер шрифта</strong> (12–56 px) и выбрать любой из <strong>10 шрифтов с кириллицей</strong>.
+          </li>
+          <li>
+            Проверьте анимацию прямо на сцене кнопками <strong>«Тест 100 ₽»</strong>, <strong>«500 ₽»</strong>, <strong>«5000 ₽»</strong>.
+          </li>
+        </ol>
+      </section>
+
+      <!-- STEP 2 -->
+      <section id="step-2" class="step-card">
+        <div class="step-head">
+          <div class="step-num">2</div>
+          <h2>Подключите свой аккаунт DonationAlerts (в 1 клик)</h2>
+        </div>
+        <p>
+          Создавать собственное приложение в DonationAlerts или настраивать Cloudflare Worker <strong>не нужно</strong> — всё уже встроено и готово к работе.
+        </p>
+        <ol class="step-list">
+          <li>Откройте вкладку <strong>«DonationAlerts»</strong> и убедитесь, что выбран режим <strong>«DonationAlerts (Live)»</strong>.</li>
+          <li>Нажмите синюю кнопку <strong>«Подключить DonationAlerts»</strong>.</li>
+          <li>На официальной странице DonationAlerts войдите в свой аккаунт и нажмите <strong>«Разрешить»</strong> — вы автоматически вернётесь на сайт.</li>
+          <li>
+            Через пару секунд статус обновится на зелёный: отобразятся ваш <strong>никнейм, аватар и ID</strong> (например, <code>dsintezns5 · ID #15549215 · токен готов к генерации ссылки OBS</code>).
+          </li>
+        </ol>
+        <div class="callout ok">
+          🔒 <strong>Безопасность:</strong> ваш OAuth-токен сохраняется <strong>только</strong> в вашем браузере и в части <code>#hash</code> вашей личной ссылки OBS. Сервер сайта его не получает и не хранит. Каждый стример авторизует исключительно свой собственный аккаунт DonationAlerts.
+        </div>
+        <div class="callout warn">
+          🛡️ <strong>Если пользуетесь AdGuard / антивирусом с HTTPS-фильтрацией:</strong> при ошибке <code>401 [No token]</code> во время проверки подключения AdGuard вырезает заголовок авторизации. Добавьте в исключения фильтрации домены <code>dsintezns5.github.io</code> и <code>odd-butterfly-e71a.bezon000.workers.dev</code> (или временно отключите AdGuard на время настройки).
+        </div>
+      </section>
+
+      <!-- STEP 3 -->
+      <section id="step-3" class="step-card">
+        <div class="step-head">
+          <div class="step-num">3</div>
+          <h2>Добавьте виджет в OBS Studio</h2>
+        </div>
+        <ol class="step-list">
+          <li>В конструкторе нажмите кнопку <strong>«Готово — получить ссылку для OBS»</strong> в правом верхнем углу.</li>
+          <li>Убедитесь, что включён переключатель <strong>«Вшить OAuth-токен в #hash ссылки»</strong>, и нажмите <strong>«Копировать»</strong>.</li>
+          <li>В OBS Studio в блоке <strong>Источники</strong> нажмите <strong>+</strong> → выберите <strong>Браузер (Browser Source)</strong> → задайте любое имя (например, <em>3D Донат</em>).</li>
+          <li>Вставьте скопированную ссылку в поле <strong>URL</strong> и задайте параметры ниже:</li>
+        </ol>
+
+        <div class="params-grid">
+          <div class="param-pill">
+            <span>Ширина × Высота</span>
+            <strong>600 × 600 (или 700 × 700)</strong>
+          </div>
+          <div class="param-pill">
+            <span>Пользовательский CSS</span>
+            <strong>Оставить пустым (фон уже прозрачный)</strong>
+          </div>
+          <div class="param-pill">
+            <span>Аппаратное ускорение OBS</span>
+            <strong>Включено (Настройки → Расширенные)</strong>
+          </div>
+        </div>
+
+        <div class="callout warn">
+          ⚠️ <strong>Не показывайте ссылку OBS зрителям на стриме!</strong> В ней (после символа <code>#</code>) зашит ваш токен доступа DonationAlerts.
+        </div>
+      </section>
+
+      <!-- STEP 4 -->
+      <section id="step-4" class="step-card">
+        <div class="step-head">
+          <div class="step-num">4</div>
+          <h2>Как правильно проверить работу виджета в OBS</h2>
+        </div>
+
+        <p><strong>А. Проверка внешнего вида и анимации прямо в OBS:</strong></p>
+        <ul class="step-list">
+          <li>
+            В окне готовой ссылки OBS нажмите <strong>«Тест с авто-донатами (?demo=1&amp;debug=1)»</strong> — виджет откроется в новой вкладке и будет автоматически показывать тестовые донаты каждые несколько секунд.
+          </li>
+          <li>
+            Или временно допишите <code>?debug=1</code> прямо перед <code>#</code> в ссылке внутри OBS (например: <code>.../widget.html?debug=1#c=...</code>). Вверху виджета появится компактная полоска статуса:
+            <br />• Надпись <code>connected: Подключено (1 кан.)</code> или <code>Подключено (2 кан.)</code> означает, что OBS <strong>уже в прямом эфире слушает ваш канал DonationAlerts</strong>.
+            <br />• В OBS можно нажать правой кнопкой по источнику → <strong>Взаимодействовать</strong> и кликнуть по кнопкам <code>+100 ₽ / +500 ₽ / +5000 ₽</code> в отладочной панели.
+            <br />• После проверки просто уберите <code>?debug=1</code> из URL источника.
+          </li>
+        </ul>
+
+        <div class="callout info">
+          💡 <strong>Почему кнопка «Сделать тестовое оповещение» в DonationAlerts не запускает 3D-виджет?</strong><br />
+          Это техническая особенность самого DonationAlerts: кнопка <em>«Сделать тестовое оповещение»</em> в разделе «Оповещения» срабатывает <strong>только</strong> внутри штатного стандартного виджета DonationAlerts и <strong>не отправляет</strong> событие в официальный API / WebSocket.<br /><br />
+          Если в режиме <code>?debug=1</code> вы видите <strong><code>connected: Подключено</code></strong> — связь с DonationAlerts полностью работает, и любой <strong>настоящий донат</strong> (например, отправленный через вашу страницу приёма донатов) мгновенно активирует 3D-виджет и обновит шкалу цели.
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section id="faq" class="step-card">
+        <div class="step-head">
+          <div class="step-num">?</div>
+          <h2>Частые вопросы и решение проблем</h2>
+        </div>
+
+        <details class="faq-item">
+          <summary>Можно ли поделиться этим сайтом с другими стримерами?</summary>
+          <p>
+            Да! Любой стример может открыть сайт, настроить свой дизайн, нажать <strong>«Подключить DonationAlerts»</strong> и войти в <strong>свой</strong> аккаунт. Его токен и настройки хранятся только у него — чужие данные и донаты полностью изолированы.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>Ошибка 401 или «No token» при нажатии «Проверить подключение»</summary>
+          <p>
+            Чаще всего это происходит из-за системного блокировщика рекламы или антивируса (<strong>AdGuard</strong>, <strong>Kaspersky</strong>, прокси-расширения), который вырезает заголовок <code>Authorization</code> при кросс-доменных запросах. Добавьте <code>dsintezns5.github.io</code> и <code>odd-butterfly-e71a.bezon000.workers.dev</code> в исключения фильтрации либо откройте сайт в окне Инкогнито без расширений.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>В OBS пустой экран или 3D-виджет сильно тормозит</summary>
+          <ul>
+            <li>В OBS Studio откройте <strong>Настройки → Расширенные → Источники</strong> и включите галочку <strong>«Включить аппаратное ускорение браузера»</strong>, затем перезапустите OBS.</li>
+            <li>Если видеокарта сильно нагружена игрой, в конструкторе выберите качество <strong>«Среднее»</strong> или <strong>«Лёгкое»</strong> (вкладка «Цвета и детали» / «Форма и стиль») и пересоздайте ссылку OBS.</li>
+          </ul>
+        </details>
+
+        <details class="faq-item">
+          <summary>Я изменил цвет, шрифт или размер цели — обновится ли виджет в OBS сам?</summary>
+          <p>
+            Все настройки внешнего вида хранятся прямо внутри самой ссылки (в <code>#c=...</code>), чтобы проект работал без базы данных и серверов. После изменения дизайна просто нажмите <strong>«Готово — получить ссылку для OBS»</strong> → <strong>«Копировать»</strong> и вставьте обновлённую ссылку в источник Браузер в OBS.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>Как быстро сбросить или скрыть отладочную панель в OBS?</summary>
+          <p>
+            Отладочная панель с FPS и статусом показывается только если в адресе есть <code>?debug=1</code>. Уберите <code>?debug=1</code> из URL в свойствах источника Браузер и нажмите ОК — останется только чистый 3D-виджет на прозрачном фоне.
+          </p>
+        </details>
+      </section>
+
+      <!-- SELF-HOST / DEVELOPERS -->
+      <section id="self-host" class="step-card">
+        <div class="step-head">
+          <div class="step-num">⚙</div>
+          <h2>Для разработчиков: свой домен, своё DA-приложение и релей</h2>
+        </div>
+        <p>
+          Обычным пользователям этот раздел не нужен. Он пригодится, только если вы делаете собственный форк репозитория на другом домене GitHub Pages.
+        </p>
+        <details class="faq-item">
+          <summary>Показать инструкцию по самостоятельному развёртыванию (форк)</summary>
+          <ul>
+            <li>В настройках вашего репозитория GitHub включите <strong>Settings → Pages → Deploy from a branch (main / root)</strong>.</li>
+            <li>Зарегистрируйте приложение на <a href="https://www.donationalerts.com/application/clients" target="_blank" rel="noopener">donationalerts.com/application/clients</a>, указав Redirect URL вашего сайта <code>https://&lt;логин&gt;.github.io/&lt;репо&gt;/auth.html</code>.</li>
+            <li>Разверните бесплатный Cloudflare Worker из файла <code>worker/da-relay.js</code> (код также есть в конструкторе во вкладке <em>DonationAlerts → Расширенные настройки</em>) и задайте переменную среды <code>ALLOWED_ORIGIN</code> равной <code>https://&lt;логин&gt;.github.io</code>.</li>
+            <li>Укажите ваши <code>clientId</code> и <code>relay</code> в <code>assets/js/core/config.js</code> (объект <code>BUILT_IN_DA_APP</code>) или прямо в разделе <strong>«Расширенные настройки»</strong> на сайте.</li>
+          </ul>
+        </details>
+      </section>
+
+      <div class="footer-cta">
+        <div>
+          <h3>Готовы создать свой 3D-виджет?</h3>
+          <p>Вернитесь в студию, подберите 3D-форму, шрифт цели и получите ссылку для OBS за минуту.</p>
+        </div>
+        <a class="btn btn-primary" href="./index.html">Открыть конструктор DA Vessels 3D →</a>
+      </div>
+    </main>
+  </body>
+</html>
