@@ -1,3 +1,4 @@
+import { BUILT_IN_DA_APP } from '../core/config.js';
 import { cleanAccessToken, inspectJwtToken } from './oauth.js';
 
 const DA_API_ORIGIN = 'https://www.donationalerts.com';
@@ -105,7 +106,9 @@ async function rawRequest(baseUrl, path, { method = 'GET', token, body, useCusto
 
 export function createDAApiClient({ token, relay = '' } = {}) {
   const cleanRelay = normalizeRelayBase(relay);
-  let preferCustomHeader = false;
+  // Built-in shared relay already supports X-DA-Token — use it immediately so AdGuard/antivirus
+  // tools that strip Authorization never cause even a single 401 error in console or OBS!
+  let preferCustomHeader = cleanRelay === BUILT_IN_DA_APP.relay;
 
   async function request(path, opts = {}) {
     if (!token) {
@@ -118,6 +121,16 @@ export function createDAApiClient({ token, relay = '' } = {}) {
       try {
         return await rawRequest(cleanRelay, path, { ...opts, token, useCustomHeader: preferCustomHeader });
       } catch (relayErr) {
+        // If X-DA-Token hit a CORS preflight block (e.g., older worker), fall back cleanly to Authorization
+        if (preferCustomHeader && relayErr instanceof DAApiError && relayErr.corsBlocked) {
+          try {
+            const res = await rawRequest(cleanRelay, path, { ...opts, token, useCustomHeader: false });
+            preferCustomHeader = false;
+            return res;
+          } catch {
+            // Fall through to direct fallback / error reporting below
+          }
+        }
         // If AdGuard/proxy stripped Authorization, retry once with X-DA-Token (supported by updated Worker)
         if (!preferCustomHeader && relayErr instanceof DAApiError && relayErr.code === 'auth_header_stripped') {
           try {
