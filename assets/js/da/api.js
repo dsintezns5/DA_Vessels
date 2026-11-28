@@ -1,0 +1,156 @@
+const DA_API_ORIGIN = 'https://www.donationalerts.com';
+
+export class DAApiError extends Error {
+  constructor(message, { code = 'api_error', status = 0, corsBlocked = false, details = null } = {}) {
+    super(message);
+    this.name = 'DAApiError';
+    this.code = code;
+    this.status = status;
+    this.corsBlocked = corsBlocked;
+    this.details = details;
+  }
+}
+
+function normalizeRelayBase(relayUrl) {
+  const s = String(relayUrl || '').trim().replace(/\/+$/, '');
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+    return u.origin + u.pathname.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+async function rawRequest(baseUrl, path, { method = 'GET', token, body } = {}) {
+  const url = `${baseUrl}${path}`;
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: 'application/json',
+  };
+  const init = { method, headers, mode: 'cors', cache: 'no-store' };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+
+  let res;
+  try {
+    res = await fetch(url, init);
+  } catch (err) {
+    throw new DAApiError(
+      'Запрос заблокирован CORS или сеть недоступна.',
+      { code: 'network_or_cors', corsBlocked: true, details: err }
+    );
+  }
+
+  const text = await res.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+
+  if (res.status === 401) {
+    throw new DAApiError(
+      'Токен DonationAlerts недействителен или отозван (401). Переподключите аккаунт.',
+      { code: 'unauthorized', status: 401, details: json }
+    );
+  }
+  if (res.status === 429) {
+    throw new DAApiError(
+      'Превышен лимит запросов DonationAlerts (60/мин). Повтор через несколько секунд.',
+      { code: 'rate_limited', status: 429, details: json }
+    );
+  }
+  if (!res.ok) {
+    const msg = (json && (json.message || json.error)) || `Ошибка API DonationAlerts (HTTP ${res.status})`;
+    throw new DAApiError(msg, { code: 'http_error', status: res.status, details: json });
+  }
+  return json;
+}
+
+export function createDAApiClient({ token, relay = '' } = {}) {
+  const cleanRelay = normalizeRelayBase(relay);
+
+  async function request(path, opts = {}) {
+    if (!token) {
+      throw new DAApiError('Не указан access_token DonationAlerts.', { code: 'no_token' });
+    }
+
+    // If a relay is configured, prefer it first to avoid noisy browser CORS console errors,
+    // and only fall back to direct if relay itself fails on network.
+    if (cleanRelay) {
+      try {
+        return await rawRequest(cleanRelay, path, { ...opts, token });
+      } catch (relayErr) {
+        if (relayErr instanceof DAApiError && !relayErr.corsBlocked) {
+          throw relayErr;
+        }
+        try {
+          return await rawRequest(DA_API_ORIGIN, path, { ...opts, token });
+        } catch {
+          throw new DAApiError(
+            `Не удалось связаться с CORS-релеем (${cleanRelay}). Проверьте адрес воркера и его статус.`,
+            { code: 'relay_unreachable', corsBlocked: true, details: relayErr }
+          );
+        }
+      }
+    }
+
+    // No relay configured: try direct first (works if DA enables CORS or browser disables CORS)
+    try {
+      return await rawRequest(DA_API_ORIGIN, path, { ...opts, token });
+    } catch (err) {
+      if (err instanceof DAApiError && err.corsBlocked) {
+        throw new DAApiError(
+          'DonationAlerts блокирует прямые браузерные запросы (нет CORS-заголовков). Укажите URL вашего Cloudflare Worker релея (worker/da-relay.js).',
+          { code: 'cors_blocked', corsBlocked: true, details: err }
+        );
+      }
+      throw err;
+    }
+  }
+
+  async function getUserOAuth() {
+    const json = await request('/api/v1/user/oauth', { method: 'GET' });
+    if (!json || !json.data || !json.data.id || !json.data.socket_connection_token) {
+      throw new DAApiError('Некорректный ответ /api/v1/user/oauth.', { code: 'bad_payload', details: json });
+    }
+    return json.data;
+  }
+
+  async function subscribeChannels(channels, clientUuid) {
+    const list = Array.isArray(channels) ? channels.filter(Boolean) : [];
+    if (list.length === 0) return [];
+
+    try {
+      const json = await request('/api/v1/centrifuge/subscribe', {
+        method: 'POST',
+        body: { channels: list, client: clientUuid },
+      });
+      return Array.isArray(json && json.channels) ? json.channels : [];
+    } catch (err) {
+      // If multi-channel subscribe failed (e.g., user didn't grant oauth-goal-subscribe),
+      // fall back cleanly to subscribing only to the primary donation channel.
+      if (list.length > 1 && err instanceof DAApiError && (err.status === 400 || err.status === 403)) {
+        const json = await request('/api/v1/centrifuge/subscribe', {
+          method: 'POST',
+          body: { channels: [list[0]], client: clientUuid },
+        });
+        return Array.isArray(json && json.channels) ? json.channels : [];
+      }
+      throw err;
+    }
+  }
+
+  async function getDonations(page = 1) {
+    const safePage = Math.max(1, Math.floor(Number(page) || 1));
+    const json = await request(`/api/v1/alerts/donations?page=${safePage}`, { method: 'GET' });
+    return Array.isArray(json && json.data) ? json.data : [];
+  }
+
+  return { getUserOAuth, subscribeChannels, getDonations, hasRelay: Boolean(cleanRelay) };
+}

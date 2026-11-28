@@ -1,0 +1,241 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html.obs-overlay, body.obs-overlay {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+  color: #f8fafc;
+  -webkit-font-smoothing: antialiased;
+}
+
+.overlay-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+#stage-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Animated donation & goal labels */
+.da-labels {
+  --lbl-scale: 1;
+  --lbl-liquid: #7c3aed;
+  --lbl-glow: #d8b4fe;
+  --lbl-accent: #ffd166;
+  position: absolute;
+  left: 50%;
+  width: min(92%, 520px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 10;
+  transform-origin: center bottom;
+}
+
+.da-labels.pos-bottom {
+  bottom: 4.5%;
+  transform: translateX(-50%) scale(var(--lbl-scale));
+}
+
+.da-labels.pos-top {
+  top: 4.5%;
+  transform-origin: center top;
+  transform: translateX(-50%) scale(var(--lbl-scale));
+  flex-direction: column-reverse;
+}
+
+.da-labels.font-modern {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.da-labels.font-fantasy {
+  font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+  letter-spacing: 0.02em;
+}
+
+.da-labels.font-pixel {
+  font-family: ui-monospace, 'Cascadia Mono', 'Courier New', monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.da-goal-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(11, 14, 24, 0.72);
+  border: 1px solid color-mix(in srgb, var(--lbl-glow) 45%, transparent);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), 0 0 20px color-mix(in srgb, var(--lbl-liquid) 32%, transparent);
+  backdrop-filter: blur(10px);
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.da-goal-title {
+  color: rgba(248, 250, 252, 0.8);
+  font-weight: 600;
+}
+
+.da-goal-numbers strong {
+  color: var(--lbl-accent);
+  font-weight: 800;
+}
+
+.da-goal-numbers span {
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.da-alert-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 13px 18px;
+  border-radius: 18px;
+  text-align: center;
+  background: linear-gradient(
+    145deg,
+    rgba(13, 16, 28, 0.86),
+    rgba(18, 20, 36, 0.78)
+  );
+  border: 1.5px solid color-mix(in srgb, var(--lbl-glow) 58%, transparent);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.55),
+    0 0 28px color-mix(in srgb, var(--lbl-liquid) 40%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  transform: translateY(16px) scale(0.92);
+  transition: opacity 0.36s ease, transform 0.45s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.da-alert-card.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.da-alert-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.da-alert-name {
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+}
+
+.da-alert-amount {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0b0e18;
+  background: linear-gradient(135deg, var(--lbl-accent), var(--lbl-glow));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--lbl-accent) 55%, transparent);
+}
+
+.da-alert-message {
+  margin-top: 7px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(241, 245, 249, 0.94);
+  word-wrap: break-word;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+
+/* Pixel / PS1 style sharp retro card treatment */
+.da-labels.style-pixel .da-alert-card,
+.da-labels.style-pixel .da-goal-bar,
+.da-labels.style-ps1 .da-alert-card,
+.da-labels.style-ps1 .da-goal-bar {
+  border-radius: 4px;
+  border-width: 2px;
+  box-shadow: 4px 4px 0 rgba(5, 7, 15, 0.9), 0 0 18px color-mix(in srgb, var(--lbl-liquid) 35%, transparent);
+}
+
+.da-labels.style-pixel .da-alert-amount {
+  border-radius: 3px;
+}
+
+.overlay-error {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 460px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: rgba(15, 18, 30, 0.92);
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  z-index: 30;
+}
+
+.debug-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(9, 12, 22, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  color: #cbd5e1;
+  z-index: 40;
+}
+
+.debug-hud .dbg-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.debug-hud button {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  background: rgba(124, 58, 237, 0.25);
+  color: #f5f3ff;
+  font-size: 11px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.debug-hud button:hover {
+  background: rgba(124, 58, 237, 0.5);
+}

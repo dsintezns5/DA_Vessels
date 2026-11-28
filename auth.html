@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Авторизация DonationAlerts · DA Vessels</title>
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #070911;
+        color: #f1f5f9;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+        padding: 20px;
+      }
+      .card {
+        max-width: 440px;
+        width: 100%;
+        padding: 24px;
+        border-radius: 16px;
+        background: #111627;
+        border: 1px solid rgba(167, 139, 250, 0.35);
+        text-align: center;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 18px;
+      }
+      p {
+        margin: 0 0 16px;
+        font-size: 13.5px;
+        color: #94a3b8;
+        line-height: 1.5;
+      }
+      a {
+        display: inline-block;
+        padding: 10px 18px;
+        border-radius: 10px;
+        background: #7c3aed;
+        color: #ffffff;
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1 id="auth-title">Завершаем подключение DonationAlerts…</h1>
+      <p id="auth-desc">Проверяем ответ OAuth2 и возвращаем вас в конфигуратор.</p>
+      <a id="auth-back" href="./index.html" hidden>Вернуться в конфигуратор</a>
+    </div>
+
+    <script type="module">
+      import { parseAuthCallback } from './assets/js/da/oauth.js';
+      import { storage } from './assets/js/core/storage.js';
+
+      const titleEl = document.getElementById('auth-title');
+      const descEl = document.getElementById('auth-desc');
+      const backEl = document.getElementById('auth-back');
+
+      const res = parseAuthCallback(window.location.hash, window.location.search);
+      // Clear token from browser history immediately
+      history.replaceState(null, '', window.location.pathname);
+
+      if (res.ok) {
+        storage.setToken(res.accessToken);
+        storage.setProfile(null);
+        window.location.replace('./index.html?auth=ok');
+      } else {
+        titleEl.textContent = 'Не удалось подключить DonationAlerts';
+        descEl.textContent = res.message || 'Неизвестная ошибка авторизации.';
+        backEl.hidden = false;
+      }
+    </script>
+  </body>
+</html>

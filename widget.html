@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru" class="obs-overlay">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DA Vessels · 3D OBS Overlay</title>
+    <style>[hidden]{display:none!important}</style>
+    <link rel="stylesheet" href="./assets/css/widget.css?v=2" />
+  </head>
+  <body class="obs-overlay">
+    <main class="overlay-stage">
+      <canvas id="stage-canvas"></canvas>
+      <div id="labels-root" class="da-labels"></div>
+      <div id="overlay-error" class="overlay-error" hidden></div>
+
+      <div id="debug-hud" class="debug-hud" hidden>
+        <span class="dbg-info">Запуск…</span>
+        <div class="dbg-actions">
+          <button type="button" data-dbg-test="100">+100 ₽</button>
+          <button type="button" data-dbg-test="500">+500 ₽</button>
+          <button type="button" data-dbg-test="5000">+5000 ₽</button>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="./assets/js/app/overlay.js?v=2"></script>
+  </body>
+</html>

@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DA Vessels — 3D-виджеты донатов для DonationAlerts и OBS</title>
+    <meta
+      name="description"
+      content="Конструктор 3D WebGL2-виджетов для DonationAlerts и OBS: волшебное зелье, стеклянное яблоко с сиропом, мёд, упругий слайм, объёмное пламя, пушистое облако, кристалл и 6 художественных стилей включая пиксель-арт."
+    />
+    <style>[hidden]{display:none!important}</style>
+    <link rel="stylesheet" href="./assets/css/widget.css?v=2" />
+    <link rel="stylesheet" href="./assets/css/app.css?v=2" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">🧪</div>
+        <div>
+          <h1>DA Vessels · 3D</h1>
+          <span>Живые 3D-виджеты для DonationAlerts и OBS · без SVG и скучных полосок</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <a class="btn btn-ghost btn-sm" href="./docs/03-SETUP.md" target="_blank" rel="noopener">Инструкция OBS &amp; DA</a>
+        <button type="button" id="btn-finish-obs" class="btn btn-primary btn-cta">
+          ✨ Готово — получить ссылку для OBS
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Column: Live Interactive 3D Stage + Style Strip + 10-Widget Gallery -->
+      <section class="stage-column">
+        <div class="panel preview-card">
+          <div class="preview-toolbar">
+            <div class="bg-switcher" role="group" aria-label="Фон предпросмотра">
+              <button type="button" data-bg-mode="checker" class="is-active" title="Проверить прозрачность OBS">
+                Прозрачный (OBS)
+              </button>
+              <button type="button" data-bg-mode="dark">Тёмный</button>
+              <button type="button" data-bg-mode="stream">Стрим</button>
+              <button type="button" data-bg-mode="light">Светлый</button>
+            </div>
+            <div class="stage-meta">
+              <span id="fps-badge" class="fps-pill">60 FPS · HIGH</span>
+              <button type="button" id="btn-reset-orbit" class="btn btn-sm">Сбросить ракурс</button>
+            </div>
+          </div>
+
+          <div id="preview-stage" class="preview-stage" data-bg="checker">
+            <canvas id="preview-canvas"></canvas>
+            <div id="preview-labels" class="da-labels"></div>
+            <div class="drag-hint">Потяните мышью, чтобы покрутить 3D-объект</div>
+            <div id="webgl-fallback" class="webgl-fallback" hidden></div>
+          </div>
+
+          <div class="test-bar">
+            <span class="test-bar-label">Тест анимации доната:</span>
+            <div class="test-buttons">
+              <button type="button" class="btn-test" data-test-donate="100">💧 100 ₽</button>
+              <button type="button" class="btn-test" data-test-donate="500">✨ 500 ₽</button>
+              <button type="button" class="btn-test" data-test-donate="2000">⚡ 2 000 ₽</button>
+              <button type="button" class="btn-test mega" data-test-donate="5000">🔥 Мега 5 000 ₽</button>
+              <button type="button" id="btn-test-goal-step" class="btn-test" hidden>📈 +20% цели</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6 Artistic Render Styles -->
+        <div class="panel section-block">
+          <div class="section-head">
+            <h2>Стиль рендера</h2>
+            <small>Мгновенная стилизация с сохранением прозрачного фона и свечения OBS</small>
+          </div>
+          <div id="style-picker" class="style-picker"></div>
+        </div>
+
+        <!-- 10 Handcrafted 3D Widgets -->
+        <div class="panel section-block">
+          <div class="section-head">
+            <h2>Выберите 3D-форму</h2>
+            <small>10 объёмных сцен: оптическое стекло, жидкости, упругость, raymarch пламя и облака</small>
+          </div>
+          <div id="widget-gallery" class="widget-gallery"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: Tabbed Settings Inspector -->
+      <aside class="inspector-column">
+        <div class="panel inspector-panel">
+          <nav class="tabs" role="tablist">
+            <button type="button" data-tab-btn="shape" class="is-active">Форма и цвета</button>
+            <button type="button" data-tab-btn="fx">Стиль / FX</button>
+            <button type="button" data-tab-btn="mode">Режим / Текст</button>
+            <button type="button" data-tab-btn="da">DonationAlerts</button>
+          </nav>
+
+          <!-- TAB 1: Shape & Colors -->
+          <div class="tab-body" data-tab-panel="shape">
+            <div class="group-box">
+              <h3 class="group-title">Параметры 3D-объекта</h3>
+              <div id="widget-schema-controls"></div>
+            </div>
+
+            <div class="group-box">
+              <h3 class="group-title">Вращение 3D-объекта</h3>
+              <label class="toggle-row">
+                <span>Автоматическое вращение</span>
+                <input type="checkbox" id="rot-auto" />
+                <span class="toggle-switch"></span>
+              </label>
+              <label class="toggle-row">
+                <span>Кратковременное вращение при донате</span>
+                <input type="checkbox" id="rot-donate-spin" checked />
+                <span class="toggle-switch"></span>
+              </label>
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Скорость вращения</span>
+                  <output id="rot-speed-out">1.0×</output>
+                </div>
+                <input type="range" id="rot-speed" min="0.2" max="3.0" step="0.1" value="1.0" />
+              </div>
+            </div>
+
+            <div class="group-box">
+              <h3 class="group-title">Авторские палитры</h3>
+              <div id="palette-presets" class="palette-presets"></div>
+              <div class="color-grid">
+                <label class="color-cell">
+                  <span>Жидкость / основа</span>
+                  <input type="color" id="color-liquid" value="#7c3aed" />
+                </label>
+                <label class="color-cell">
+                  <span>Свечение / ореол</span>
+                  <input type="color" id="color-glow" value="#d8b4fe" />
+                </label>
+                <label class="color-cell">
+                  <span>Стекло / оболочка</span>
+                  <input type="color" id="color-glass" value="#e6f5ff" />
+                </label>
+                <label class="color-cell">
+                  <span>Акцент / металл</span>
+                  <input type="color" id="color-accent" value="#ffd166" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: Render Style & Graphics FX -->
+          <div class="tab-body" data-tab-panel="fx" hidden>
+            <div class="group-box">
+              <h3 class="group-title">Оптика и камера</h3>
+              <div class="field-row">
+                <label for="cfg-quality">Качество рендера (MSAA, шаги raymarch, DPR)</label>
+                <select id="cfg-quality" class="input">
+                  <option value="high">Ультра (DPR до 2×, MSAA 4×, 48 шагов)</option>
+                  <option value="medium">Среднее (DPR до 1.5×, MSAA 2×, 30 шагов)</option>
+                  <option value="low">Лёгкое (для слабых ПК / стрима в 4K)</option>
+                </select>
+              </div>
+
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Сила HDR-свечения (Bloom)</span>
+                  <output id="fx-bloom-out">78%</output>
+                </div>
+                <input type="range" id="fx-bloom" min="0" max="2" step="0.02" value="0.78" />
+              </div>
+
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Масштаб (Зум камеры)</span>
+                  <output id="fx-zoom-out">100%</output>
+                </div>
+                <input type="range" id="fx-zoom" min="0.7" max="1.4" step="0.02" value="1" />
+              </div>
+
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Импульс тряски при донате</span>
+                  <output id="fx-shake-out">55%</output>
+                </div>
+                <input type="range" id="fx-shake" min="0" max="1.5" step="0.05" value="0.55" />
+              </div>
+            </div>
+
+            <div id="stylize-fx-group" class="group-box">
+              <h3 class="group-title">Тонкая настройка стилей (Пиксель / Toon / PS1)</h3>
+
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Размер пикселя (Пиксель-арт / PS1)</span>
+                  <output id="fx-pixel-scale-out">6 px</output>
+                </div>
+                <input type="range" id="fx-pixel-scale" min="2" max="14" step="1" value="6" />
+              </div>
+
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Контур / Обводка (Пиксель / Аниме)</span>
+                  <output id="fx-outline-out">48%</output>
+                </div>
+                <input type="range" id="fx-outline" min="0" max="1" step="0.02" value="0.48" />
+              </div>
+
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Bayer-дизеринг (Пиксель / PS1)</span>
+                  <output id="fx-dither-out">42%</output>
+                </div>
+                <input type="range" id="fx-dither" min="0" max="1" step="0.02" value="0.42" />
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: Mode & Labels -->
+          <div class="tab-body" data-tab-panel="mode" hidden>
+            <div class="group-box">
+              <h3 class="group-title">Поведение при донатах</h3>
+              <div class="field-row">
+                <label for="cfg-mode">Режим работы виджета</label>
+                <select id="cfg-mode" class="input">
+                  <option value="alert">Алерт — всплеск и реакция на каждый донат</option>
+                  <option value="goal">Цель сбора — наполнение сосуда к сумме цели</option>
+                  <option value="session">За стрим — накопление суммы за сессию OBS</option>
+                </select>
+              </div>
+
+              <div id="goal-settings-box" class="field-grid-2" hidden>
+                <div class="field-row">
+                  <label for="beh-goal-title">Название цели</label>
+                  <input type="text" id="beh-goal-title" class="input" maxlength="60" value="Цель стрима" />
+                </div>
+                <div class="field-row">
+                  <label for="beh-goal-target">Целевая сумма</label>
+                  <input type="number" id="beh-goal-target" class="input" min="1" step="100" value="10000" />
+                </div>
+              </div>
+
+              <div class="field-grid-2">
+                <div class="field-row">
+                  <label for="beh-min-amount">Мин. сумма доната</label>
+                  <input type="number" id="beh-min-amount" class="input" min="0" step="10" value="0" />
+                </div>
+                <div class="field-row">
+                  <label for="beh-currency">Фильтр валюты</label>
+                  <select id="beh-currency" class="input">
+                    <option value="any">Любая валюта</option>
+                    <option value="RUB">RUB (₽)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="EUR">EUR (€)</option>
+                    <option value="UAH">UAH (₴)</option>
+                    <option value="KZT">KZT (₸)</option>
+                    <option value="BYN">BYN (Br)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Длительность показа подписи</span>
+                  <output id="beh-duration-out">6 сек</output>
+                </div>
+                <input type="range" id="beh-duration" min="2" max="16" step="1" value="6" />
+              </div>
+
+              <label class="toggle-row">
+                <span>Живая анимация покоя (idle)</span>
+                <input type="checkbox" id="beh-idle" checked />
+                <span class="toggle-switch"></span>
+              </label>
+
+              <label class="toggle-row">
+                <span>Скрывать в OBS, пока нет доната</span>
+                <input type="checkbox" id="beh-hide-idle" />
+                <span class="toggle-switch"></span>
+              </label>
+            </div>
+
+            <div class="group-box">
+              <h3 class="group-title">Подписи доната в OBS</h3>
+              <label class="toggle-row">
+                <span>Показывать текстовые подписи</span>
+                <input type="checkbox" id="lbl-show" checked />
+                <span class="toggle-switch"></span>
+              </label>
+              <label class="toggle-row">
+                <span>Имя отправителя</span>
+                <input type="checkbox" id="lbl-name" checked />
+                <span class="toggle-switch"></span>
+              </label>
+              <label class="toggle-row">
+                <span>Сумма и валюта</span>
+                <input type="checkbox" id="lbl-amount" checked />
+                <span class="toggle-switch"></span>
+              </label>
+              <label class="toggle-row">
+                <span>Текст сообщения</span>
+                <input type="checkbox" id="lbl-message" checked />
+                <span class="toggle-switch"></span>
+              </label>
+
+              <div class="field-grid-2">
+                <div class="field-row">
+                  <label for="lbl-font">Шрифт</label>
+                  <select id="lbl-font" class="input">
+                    <option value="auto">Авто (под стиль)</option>
+                    <option value="modern">Современный</option>
+                    <option value="fantasy">Фэнтези</option>
+                    <option value="pixel">Пиксельный</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <label for="lbl-position">Позиция</label>
+                  <select id="lbl-position" class="input">
+                    <option value="bottom">Снизу</option>
+                    <option value="top">Сверху</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Размер подписей</span>
+                  <output id="lbl-scale-out">100%</output>
+                </div>
+                <input type="range" id="lbl-scale" min="0.6" max="1.6" step="0.05" value="1" />
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: DonationAlerts Connection -->
+          <div class="tab-body" data-tab-panel="da" hidden>
+            <div class="group-box">
+              <h3 class="group-title">Источник событий</h3>
+              <div class="source-segmented">
+                <button type="button" data-source-kind="demo" class="is-active">Демо-режим</button>
+                <button type="button" data-source-kind="da">DonationAlerts (Live)</button>
+              </div>
+              <p class="help-note">
+                В демо-режиме виджет работает сразу без входа — удобно настроить 3D и проверить в OBS.
+                Переключите на <strong>DonationAlerts (Live)</strong> для приёма реальных донатов в реальном времени через Centrifugo WebSocket.
+              </p>
+            </div>
+
+            <div id="da-live-fields" class="group-box" hidden>
+              <h3 class="group-title">Подключение аккаунта DonationAlerts</h3>
+
+              <div id="da-connection-status" class="da-status" data-state="disconnected"></div>
+
+              <div class="field-row">
+                <label>1. Зарегистрируйте приложение в <a id="da-apps-link" href="https://www.donationalerts.com/application/clients" target="_blank" rel="noopener">кабинете DA</a> с этим точным Redirect URL:</label>
+                <div class="input-copy-row">
+                  <input type="text" id="da-redirect-uri" class="input" readonly />
+                  <button type="button" id="btn-copy-redirect" class="btn btn-sm">Копировать</button>
+                </div>
+              </div>
+
+              <div class="field-row">
+                <label for="da-client-id">2. App ID (Client ID) из DonationAlerts (Secret не нужен!)</label>
+                <input type="text" id="da-client-id" class="input" placeholder="Например: 12345" />
+              </div>
+
+              <div class="field-row">
+                <label for="da-relay-url">3. URL вашего CORS-релея (Cloudflare Worker)</label>
+                <input type="url" id="da-relay-url" class="input" placeholder="https://da-relay.yourname.workers.dev" />
+                <p class="help-note">
+                  REST API DonationAlerts не отдаёт CORS-заголовки для GitHub Pages, поэтому для 2 стартовых запросов
+                  нужен личный бесплатный воркер (сам WebSocket донатов идёт напрямую в DA).
+                </p>
+              </div>
+
+              <div class="modal-actions">
+                <button type="button" id="btn-da-oauth" class="btn btn-primary">Подключить DonationAlerts</button>
+                <button type="button" id="btn-da-verify" class="btn">Проверить подключение</button>
+                <button type="button" id="btn-da-forget" class="btn btn-danger btn-sm">Забыть токен</button>
+              </div>
+
+              <details class="code-details">
+                <summary>Ввести access_token вручную (если уже есть)</summary>
+                <div class="input-copy-row">
+                  <input type="password" id="da-manual-token" class="input" placeholder="Вставьте OAuth access_token" />
+                  <button type="button" id="btn-save-manual-token" class="btn btn-sm">Сохранить</button>
+                </div>
+              </details>
+
+              <details class="code-details">
+                <summary>Код бесплатного CORS-релея для Cloudflare Workers (2 минуты)</summary>
+                <p class="help-note">
+                  Откройте Cloudflare Dashboard → Workers &amp; Pages → Create Worker, вставьте код и нажмите Deploy.
+                  Токен не сохраняется и не логируется, разрешены строго 3 пути DonationAlerts.
+                </p>
+                <button type="button" id="btn-copy-relay-code" class="btn btn-sm" style="margin-top:8px;">
+                  Скопировать код worker/da-relay.js
+                </button>
+                <pre id="relay-code-preview" class="code-pre"></pre>
+              </details>
+            </div>
+          </div>
+
+          <div class="inspector-footer">
+            <div class="footer-secondary">
+              <button type="button" id="btn-export-json" class="btn btn-sm">Копировать JSON</button>
+              <button type="button" id="btn-reset-all" class="btn btn-sm btn-danger">Сбросить настройки</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- OBS Link Ready Modal -->
+    <div id="obs-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="obs-modal-title">
+        <div class="modal-head">
+          <h2 id="obs-modal-title">🎬 Готовая ссылка для OBS Studio</h2>
+          <button type="button" id="btn-close-modal" class="btn btn-sm">Закрыть</button>
+        </div>
+
+        <p id="obs-url-meta" class="help-note"></p>
+
+        <div class="input-copy-row">
+          <input type="text" id="obs-url-output" class="input" readonly />
+          <button type="button" id="btn-copy-obs-url" class="btn btn-primary">Копировать</button>
+        </div>
+
+        <label class="toggle-row">
+          <span>Вшить OAuth-токен в #hash ссылки (нужно для OBS Browser Source)</span>
+          <input type="checkbox" id="chk-embed-token" checked />
+          <span class="toggle-switch"></span>
+        </label>
+
+        <label class="toggle-row">
+          <span>Скрывать токен звёздочками в поле выше (защита на стриме)</span>
+          <input type="checkbox" id="chk-mask-token" checked />
+          <span class="toggle-switch"></span>
+        </label>
+
+        <div class="warn-banner">
+          ⚠️ <strong>Безопасность:</strong> все настройки и токен хранятся только в <code>#hash</code> ссылки и никогда не отправляются на сервер GitHub Pages. Не показывайте готовую ссылку с токеном зрителям в эфире!
+        </div>
+
+        <ol class="obs-steps">
+          <li>В OBS Studio нажмите <strong>+</strong> в источниках → <strong>Браузер (Browser Source)</strong>.</li>
+          <li>Вставьте скопированную ссылку в поле <strong>URL</strong>, задайте размер <strong>600 × 600</strong> (или 700 × 700).</li>
+          <li>Прозрачный фон и HDR-свечение работают автоматически — дополнительный CSS не требуется.</li>
+        </ol>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-open-obs-preview" class="btn">Открыть виджет в новой вкладке</button>
+          <button type="button" id="btn-open-obs-demo" class="btn">Тест с авто-донатами (?demo=1&amp;debug=1)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./assets/js/app/configurator.js?v=2"></script>
+  </body>
+</html>
