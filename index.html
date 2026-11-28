@@ -33,7 +33,7 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <a class="btn btn-ghost btn-sm" href="./docs/03-SETUP.md" target="_blank" rel="noopener">Инструкция OBS &amp; DA</a>
+        <a class="btn btn-ghost btn-sm" href="./guide.html" target="_blank" rel="noopener">Инструкция OBS &amp; DA</a>
         <button type="button" id="btn-finish-obs" class="btn btn-primary btn-cta">
           ✨ Готово — получить ссылку для OBS
         </button>
@@ -416,10 +416,9 @@
               </div>
 
               <div class="help-note" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(124,58,237,.12);border:1px solid rgba(167,139,250,.28);">
-                💡 <strong>Как проверить реальный донат в OBS:</strong> кнопка «Сделать тестовое оповещение» в DA срабатывает только для штатного виджета DA и не приходит в API.
-                Чтобы проверить 3D-виджет, откройте
-                <a href="https://www.donationalerts.com/dashboard/donations" target="_blank" rel="noopener">раздел донатов / сообщений DA</a>
-                → нажмите <strong>«Добавить платное сообщение»</strong> (и включите показ в виджете).
+                💡 <strong>Как проверить работу виджета:</strong> кнопка «Сделать тестовое оповещение» в кабинете DA срабатывает только для штатного виджета DA и не отправляется в API.
+                В режиме <code>?debug=1</code> надпись <strong>Подключено</strong> подтверждает живую связь — любой реальный донат со страницы донатов сразу запустит 3D-виджет.
+                Анимацию в OBS удобно проверить кнопкой <strong>«Тест с авто-донатами»</strong> в окне готовой ссылки OBS (<a href="./guide.html#step-4" target="_blank" rel="noopener">подробнее в инструкции</a>).
               </div>
 
               <details class="code-details" style="margin-top:12px;">
