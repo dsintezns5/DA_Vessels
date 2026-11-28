@@ -159,30 +159,103 @@ export function createSlimeWidget(ctx, initialCfg) {
     bubblePearls.push({ mesh: m, basePos, phase: i * 1.13 });
   }
 
-  // Expressive cute glossy eyes (optional toggle in schema)
+  // Expressive cute glossy eyes + rosy cheeks riding ON the exact deformed gel surface!
+  function buildSurfaceAnchor(yaw, pitch) {
+    const r = 0.92;
+    let x = r * Math.cos(pitch) * Math.sin(yaw);
+    let y = r * Math.sin(pitch);
+    let z = r * Math.cos(pitch) * Math.cos(yaw);
+    const ny = y / r;
+    const widen = 1.0 + 0.14 * Math.max(0, -ny) - 0.08 * Math.max(0, ny);
+    x *= widen;
+    z *= widen;
+    if (y < 0) y *= 0.72;
+    const basePos = new THREE.Vector3(x, y, z);
+    const baseNormal = new THREE.Vector3(x, y < 0 ? y / 0.72 : y, z).normalize();
+    return { basePos, baseNormal, yaw, pitch };
+  }
+
+  function evalDeformedSurface(anchor, targetVec, uSquash, uMode2A, uMode2B, uMode3, uTime, offsetOut = 0.05) {
+    const bp = anchor.basePos;
+    const bn = anchor.baseNormal;
+    const len = Math.hypot(bp.x, bp.y, bp.z) + 0.0001;
+    const dx = bp.x / len;
+    const dy = bp.y / len;
+    const dz = bp.z / len;
+
+    const sy = clamp(1.0 + uSquash, 0.58, 1.55);
+    const sxz = 1.0 / Math.sqrt(sy);
+
+    const y20 = (3.0 * dy * dy - 1.0) * 0.5;
+    const y22 = dx * dx - dz * dz;
+    const y21 = dx * dy;
+    const y3 = (3.0 * dx * dx * dz - dz * dz * dz) * Math.sin(uTime * 10.0);
+
+    const disp = uMode2A * (y22 * 0.22 + y21 * 0.18)
+               + uMode2B * (y20 * 0.16)
+               + uMode3 * (y3 * 0.16);
+
+    const push = disp + offsetOut;
+    targetVec.set(
+      bp.x * sxz + bn.x * push,
+      bp.y * sy + bn.y * push,
+      bp.z * sxz + bn.z * push
+    );
+  }
+
   const faceGroup = new THREE.Group();
   const eyeMat = new THREE.MeshPhysicalMaterial({
-    color: 0x11121c,
-    roughness: 0.05,
+    color: 0x0e101c,
+    roughness: 0.04,
+    metalness: 0.05,
     clearcoat: 1.0,
     clearcoatRoughness: 0.02,
+    envMapIntensity: 1.8,
   });
   const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const cheekMat = new THREE.MeshStandardMaterial({
+    color: 0xff7aa8,
+    emissive: 0xff5c97,
+    emissiveIntensity: 0.55,
+    roughness: 0.4,
+    metalness: 0.0,
+  });
 
   const eyes = [];
+  const cheeks = [];
   for (const sx of [-1, 1]) {
+    const eyeAnchor = buildSurfaceAnchor(sx * 0.34, 0.14);
     const eg = new THREE.Group();
-    eg.position.set(sx * 0.27, 0.14, 0.78);
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 16), eyeMat);
-    orb.scale.set(0.92, 1.15, 0.65);
+    eg.rotation.set(-0.14, sx * 0.32, 0);
+
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.145, 22, 20), eyeMat);
+    orb.scale.set(0.94, 1.12, 0.56);
+    orb.renderOrder = 5;
     eg.add(orb);
 
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), eyeHighlightMat);
-    glint.position.set(0.032, 0.04, 0.055);
-    eg.add(glint);
+    const glintsGroup = new THREE.Group();
+    const glintMain = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 12), eyeHighlightMat);
+    glintMain.position.set(0.042, 0.052, 0.068);
+    glintMain.scale.set(1.0, 1.15, 0.55);
+    glintsGroup.add(glintMain);
 
+    const glintSub = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 10), eyeHighlightMat);
+    glintSub.position.set(-0.036, -0.048, 0.070);
+    glintSub.scale.set(1.0, 1.0, 0.55);
+    glintsGroup.add(glintSub);
+
+    eg.add(glintsGroup);
     faceGroup.add(eg);
-    eyes.push(eg);
+    eyes.push({ group: eg, glints: glintsGroup, anchor: eyeAnchor, sx });
+
+    // Soft cute rosy cheek right below & outside each eye
+    const cheekAnchor = buildSurfaceAnchor(sx * 0.54, -0.05);
+    const cheekMesh = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 12), cheekMat);
+    cheekMesh.scale.set(1.28, 0.62, 0.34);
+    cheekMesh.rotation.set(0.04, sx * 0.52, -sx * 0.08);
+    cheekMesh.renderOrder = 5;
+    faceGroup.add(cheekMesh);
+    cheeks.push({ mesh: cheekMesh, anchor: cheekAnchor });
   }
   slimePivot.add(faceGroup);
 
@@ -277,19 +350,34 @@ export function createSlimeWidget(ctx, initialCfg) {
       );
     }
 
+    // Smooth natural blinking (~0.18s duration every 2.8–5.5s)
     blinkTimer -= dt;
     if (blinkTimer <= 0) {
       blinkProgress = 1.0;
-      blinkTimer = 2.4 + Math.random() * 3.2;
+      blinkTimer = 2.8 + Math.random() * 2.8;
     }
-    if (blinkProgress > 0) blinkProgress = Math.max(0, blinkProgress - dt * 6.5);
-    const eyeScaleY = blinkProgress > 0 ? Math.max(0.12, Math.abs(blinkProgress - 0.5) * 2.0) : 1.0;
+    if (blinkProgress > 0) blinkProgress = Math.max(0, blinkProgress - dt * 5.6);
+    const blinkAmt = blinkProgress > 0 ? Math.sin(blinkProgress * Math.PI) : 0;
+    const eyeScaleY = 1.0 - blinkAmt * 0.82;
+    const eyeScaleX = 1.0 + blinkAmt * 0.16;
+    const glintVis = clamp(1.0 - blinkAmt * 1.45, 0.001, 1.0);
 
-    faceGroup.position.y = jiggle.squash.value * 0.28;
-    faceGroup.rotation.z = jiggle.mode2A.value * 0.35;
+    // Track exact deformed outer gel surface so eyes & cheeks NEVER sink or clip inside!
+    const uSq = jiggle.squash.value;
+    const uM2A = jiggle.mode2A.value;
+    const uM2B = jiggle.mode2B.value;
+    const uM3 = jiggle.mode3.value;
+
     for (const e of eyes) {
-      e.scale.set(1, eyeScaleY, 1);
+      evalDeformedSurface(e.anchor, e.group.position, uSq, uM2A, uM2B, uM3, t, 0.056);
+      e.group.rotation.set(-0.14 - uSq * 0.18, e.sx * 0.32, uM2A * 0.25);
+      e.group.scale.set(eyeScaleX, eyeScaleY, 1.0);
+      e.glints.scale.setScalar(glintVis);
     }
+    for (const c of cheeks) {
+      evalDeformedSurface(c.anchor, c.mesh.position, uSq, uM2A, uM2B, uM3, t, 0.032);
+    }
+    cheekMat.emissiveIntensity = 0.45 + flashEnergy * 0.85;
 
     studio.setCoreLight(cfg.palette.glow, 2.0 + flashEnergy * 2.8);
 

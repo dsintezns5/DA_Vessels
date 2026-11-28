@@ -35,18 +35,82 @@ export function buildAuthorizeUrl({ clientId, redirectUri, scopes = DEFAULT_SCOP
   const csrf = state || generateCsrfState();
   storage.setOAuthState({ state: csrf, createdAt: Date.now() });
 
-  const url = new URL(DA_AUTHORIZE_URL);
-  url.searchParams.set('client_id', cleanId);
-  url.searchParams.set('redirect_uri', redirectUri || getRedirectUri());
-  url.searchParams.set('response_type', 'token');
-  url.searchParams.set('scope', scopes.join(' '));
-  url.searchParams.set('state', csrf);
-  return url.toString();
+  // Encode parameters explicitly with RFC-3986 %20 spaces (not '+' from URLSearchParams)
+  // so OAuth2 scope parsing on DonationAlerts strictly recognizes every requested scope.
+  const pairs = [
+    ['client_id', cleanId],
+    ['redirect_uri', redirectUri || getRedirectUri()],
+    ['response_type', 'token'],
+    ['scope', scopes.join(' ')],
+    ['state', csrf],
+  ];
+  const qs = pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+  return `${DA_AUTHORIZE_URL}?${qs}`;
+}
+
+function parseRawPairs(raw) {
+  const map = new Map();
+  const str = String(raw || '').replace(/^[#?]/, '');
+  if (!str) return map;
+  for (const part of str.split('&')) {
+    if (!part) continue;
+    const eq = part.indexOf('=');
+    const k = eq === -1 ? part : part.slice(0, eq);
+    const v = eq === -1 ? '' : part.slice(eq + 1);
+    try {
+      // Do NOT convert '+' into space in access_token values!
+      map.set(decodeURIComponent(k), decodeURIComponent(v));
+    } catch {
+      map.set(k, v);
+    }
+  }
+  return map;
+}
+
+export function cleanAccessToken(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^Bearer\s+/i, '')
+    .trim();
+}
+
+/**
+ * Safely inspects a JWT access token's payload client-side (read-only diagnostics:
+ * checks whether the token is a JWT, whether it's expired, and which scopes DA granted).
+ */
+export function inspectJwtToken(rawToken) {
+  const token = cleanAccessToken(rawToken);
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return { isJwt: false, scopes: null, exp: null, isExpired: false, aud: null };
+  }
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const jsonStr = atob(b64 + pad);
+    const payload = JSON.parse(jsonStr);
+    const scopes = Array.isArray(payload.scopes)
+      ? payload.scopes
+      : typeof payload.scope === 'string'
+        ? payload.scope.split(/\s+/).filter(Boolean)
+        : null;
+    const exp = typeof payload.exp === 'number' ? payload.exp : null;
+    const isExpired = exp !== null && exp * 1000 < Date.now();
+    return {
+      isJwt: true,
+      scopes,
+      exp,
+      isExpired,
+      aud: payload.aud ?? null,
+    };
+  } catch {
+    return { isJwt: false, scopes: null, exp: null, isExpired: false, aud: null };
+  }
 }
 
 export function parseAuthCallback(hashStr = window.location.hash, searchStr = window.location.search) {
-  const hashParams = new URLSearchParams((hashStr || '').replace(/^#/, ''));
-  const queryParams = new URLSearchParams((searchStr || '').replace(/^\?/, ''));
+  const hashParams = parseRawPairs(hashStr);
+  const queryParams = parseRawPairs(searchStr);
 
   const error = hashParams.get('error') || queryParams.get('error');
   const errorDesc = hashParams.get('error_description') || queryParams.get('error_description') || '';
@@ -55,7 +119,7 @@ export function parseAuthCallback(hashStr = window.location.hash, searchStr = wi
     return { ok: false, error, message: errorDesc || `Отказ авторизации: ${error}` };
   }
 
-  const accessToken = hashParams.get('access_token') || '';
+  const accessToken = cleanAccessToken(hashParams.get('access_token') || '');
   const returnedState = hashParams.get('state') || queryParams.get('state') || '';
   const expiresIn = Number(hashParams.get('expires_in') || 0);
 

@@ -73,7 +73,8 @@ export const storage = {
     return readKey('da_token', 'session') || '';
   },
   setToken(token) {
-    if (token) writeKey('da_token', token.trim(), 'session');
+    const clean = String(token || '').trim().replace(/^Bearer\s+/i, '').trim();
+    if (clean) writeKey('da_token', clean, 'session');
     else removeKey('da_token', 'session');
   },
   clearToken() {

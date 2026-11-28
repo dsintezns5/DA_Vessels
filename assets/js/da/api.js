@@ -1,3 +1,5 @@
+import { cleanAccessToken, inspectJwtToken } from './oauth.js';
+
 const DA_API_ORIGIN = 'https://www.donationalerts.com';
 
 export class DAApiError extends Error {
@@ -24,9 +26,10 @@ function normalizeRelayBase(relayUrl) {
 }
 
 async function rawRequest(baseUrl, path, { method = 'GET', token, body } = {}) {
+  const cleanToken = cleanAccessToken(token);
   const url = `${baseUrl}${path}`;
   const headers = {
-    Authorization: `Bearer ${token}`,
+    Authorization: `Bearer ${cleanToken}`,
     Accept: 'application/json',
   };
   const init = { method, headers, mode: 'cors', cache: 'no-store' };
@@ -54,9 +57,29 @@ async function rawRequest(baseUrl, path, { method = 'GET', token, body } = {}) {
   }
 
   if (res.status === 401) {
+    const upstreamMsg =
+      (json && (json.message || json.error || json.error_description)) ||
+      (text ? text.replace(/<[^>]+>/g, ' ').trim().slice(0, 120) : '');
+    const upstreamHost = res.headers.get('X-Relay-Upstream-Host') || '';
+    const jwt = inspectJwtToken(cleanToken);
+
+    let hint = '';
+    if (jwt.isExpired) {
+      hint = ' Срок действия токена истёк — нажмите «Подключить DonationAlerts» заново.';
+    } else if (jwt.isJwt && Array.isArray(jwt.scopes) && !jwt.scopes.includes('oauth-user-show')) {
+      hint = ` В токене нет права oauth-user-show (выдано: ${jwt.scopes.join(', ') || 'пусто'}). Нажмите «Подключить DonationAlerts» заново.`;
+    } else if (!jwt.isJwt && cleanToken.length < 60) {
+      hint = ' Похоже, сохранён не OAuth access_token (возможно API-ключ или токен виджета). Нажмите «Забыть токен» и войдите через «Подключить DonationAlerts».';
+    } else if (upstreamMsg === 'No token' || upstreamMsg.includes('Missing Bearer')) {
+      hint = ' Воркер не получил заголовок Authorization.';
+    }
+
+    const detailSuffix = upstreamMsg ? ` [${upstreamMsg}${upstreamHost ? ` @ ${upstreamHost}` : ''}]` : '';
+    console.warn('[da-api] 401 Unauthorized', { url, upstreamMsg, upstreamHost, jwt });
+
     throw new DAApiError(
-      'Токен DonationAlerts недействителен или отозван (401). Переподключите аккаунт.',
-      { code: 'unauthorized', status: 401, details: json }
+      `Ошибка авторизации DonationAlerts (401)${detailSuffix}.${hint || ' Переподключите аккаунт и обновите код Cloudflare Worker.'}`,
+      { code: 'unauthorized', status: 401, details: { json, text, upstreamHost, jwt } }
     );
   }
   if (res.status === 429) {

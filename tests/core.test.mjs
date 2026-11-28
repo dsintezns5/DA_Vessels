@@ -6,6 +6,7 @@ import { encodePayload, decodePayload, decodeHash, buildObsUrl } from '../assets
 import { createAlertQueue } from '../assets/js/core/queue.js';
 import { formatMoney, computeDonationPower, escapeHtml } from '../assets/js/core/format.js';
 import { parseCentrifugoFrame } from '../assets/js/da/centrifugo.js';
+import { buildAuthorizeUrl, parseAuthCallback, inspectJwtToken } from '../assets/js/da/oauth.js';
 import { VESSEL_PROFILES, buildProfileLUT, sampleInnerRadius } from '../assets/js/gfx/profiles.js';
 import { Spring1D, SloshPendulum2D, MultiModeJiggle } from '../assets/js/gfx/physics.js';
 import relayWorker from '../worker/da-relay.js';
@@ -197,10 +198,33 @@ test('format helpers: money formatting, donation power scaling, HTML escaping', 
   assert.equal(escapeHtml('<script>"x"</script>'), '&lt;script&gt;&quot;x&quot;&lt;/script&gt;');
 });
 
-test('worker/da-relay.js: enforces route allowlist, OPTIONS preflight, and Bearer auth', async () => {
+test('oauth: encodes scopes with %20, parses fragment without corrupting +, inspects JWT scopes', () => {
+  const authUrl = buildAuthorizeUrl({
+    clientId: '23558',
+    redirectUri: 'https://dsintezns5.github.io/DA_Vessels/auth.html',
+    state: 'abc123',
+  });
+  assert.ok(authUrl.includes('scope=oauth-user-show%20oauth-donation-subscribe'), 'Expected %20 scope encoding');
+  assert.ok(!authUrl.includes('scope=oauth-user-show+'), 'Must not encode scope spaces as +');
+
+  const parsed = parseAuthCallback('#access_token=tok+with+plus&token_type=Bearer&expires_in=31536000&state=abc123', '');
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.accessToken, 'tok+with+plus');
+
+  const payloadB64 = Buffer.from(
+    JSON.stringify({ scopes: ['oauth-user-show', 'oauth-donation-subscribe'], exp: Math.floor(Date.now() / 1000) + 3600 })
+  ).toString('base64url');
+  const jwtInfo = inspectJwtToken(`eyJhbGciOiJSUzI1NiJ9.${payloadB64}.sig`);
+  assert.equal(jwtInfo.isJwt, true);
+  assert.equal(jwtInfo.isExpired, false);
+  assert.deepEqual(jwtInfo.scopes, ['oauth-user-show', 'oauth-donation-subscribe']);
+  assert.equal(inspectJwtToken('short_api_key').isJwt, false);
+});
+
+test('worker/da-relay.js: enforces route allowlist, OPTIONS preflight, trailing slash origin, and Bearer auth', async () => {
   const preflight = await relayWorker.fetch(
     new Request('https://relay.test/api/v1/user/oauth', { method: 'OPTIONS', headers: { Origin: 'https://me.github.io' } }),
-    { ALLOWED_ORIGIN: 'https://me.github.io' }
+    { ALLOWED_ORIGIN: 'https://me.github.io/' }
   );
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), 'https://me.github.io');

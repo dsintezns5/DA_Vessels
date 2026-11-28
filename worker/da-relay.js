@@ -21,6 +21,13 @@
 
 const DA_ORIGIN = 'https://www.donationalerts.com';
 
+const ALLOWED_UPSTREAM_HOSTS = new Set([
+  'www.donationalerts.com',
+  'donationalerts.com',
+  'www.donationalerts.ru',
+  'donationalerts.ru',
+]);
+
 const ALLOWED_ROUTES = new Map([
   ['/api/v1/user/oauth', new Set(['GET'])],
   ['/api/v1/centrifuge/subscribe', new Set(['POST'])],
@@ -29,11 +36,14 @@ const ALLOWED_ROUTES = new Map([
 
 function corsHeaders(request, env) {
   const configured = (env && env.ALLOWED_ORIGIN ? String(env.ALLOWED_ORIGIN).trim() : '') || '*';
-  const reqOrigin = request.headers.get('Origin') || '';
+  const reqOrigin = (request.headers.get('Origin') || '').replace(/\/+$/, '');
   let allowOrigin = configured;
 
   if (configured !== '*') {
-    const allowedList = configured.split(',').map((s) => s.trim()).filter(Boolean);
+    const allowedList = configured
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean);
     allowOrigin = allowedList.includes(reqOrigin) ? reqOrigin : allowedList[0] || '';
   }
 
@@ -41,6 +51,7 @@ function corsHeaders(request, env) {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Expose-Headers': 'X-Relay-Upstream-Status, X-Relay-Upstream-Host',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
   };
@@ -98,17 +109,39 @@ export default {
     const upstreamHeaders = new Headers();
     upstreamHeaders.set('Authorization', auth);
     upstreamHeaders.set('Accept', 'application/json');
+    upstreamHeaders.set('X-Requested-With', 'XMLHttpRequest');
+    upstreamHeaders.set('User-Agent', 'DA-Vessels-Relay/1.1');
     const contentType = request.headers.get('Content-Type');
     if (contentType && request.method === 'POST') {
       upstreamHeaders.set('Content-Type', contentType);
     }
 
+    const reqBody = request.method === 'POST' ? await request.text() : undefined;
+
     try {
-      const upstreamRes = await fetch(upstreamUrl.toString(), {
-        method: request.method,
-        headers: upstreamHeaders,
-        body: request.method === 'POST' ? await request.text() : undefined,
-      });
+      // Follow up to 3 redirects manually across official DonationAlerts hosts so Fetch
+      // NEVER strips the Authorization header on www.donationalerts.com <-> donationalerts.com/.ru!
+      let targetUrl = upstreamUrl;
+      let upstreamRes = null;
+      for (let hop = 0; hop < 4; hop++) {
+        upstreamRes = await fetch(targetUrl.toString(), {
+          method: request.method,
+          headers: upstreamHeaders,
+          body: reqBody,
+          redirect: 'manual',
+        });
+        if (upstreamRes.status >= 300 && upstreamRes.status < 400) {
+          const loc = upstreamRes.headers.get('Location');
+          if (!loc) break;
+          const nextUrl = new URL(loc, targetUrl);
+          if (nextUrl.protocol !== 'https:' || !ALLOWED_UPSTREAM_HOSTS.has(nextUrl.hostname)) {
+            break;
+          }
+          targetUrl = nextUrl;
+          continue;
+        }
+        break;
+      }
 
       const body = await upstreamRes.arrayBuffer();
       const resHeaders = new Headers(cors);
@@ -117,6 +150,8 @@ export default {
         upstreamRes.headers.get('Content-Type') || 'application/json; charset=utf-8'
       );
       resHeaders.set('Cache-Control', 'no-store');
+      resHeaders.set('X-Relay-Upstream-Status', String(upstreamRes.status));
+      resHeaders.set('X-Relay-Upstream-Host', targetUrl.hostname);
 
       return new Response(body, {
         status: upstreamRes.status,

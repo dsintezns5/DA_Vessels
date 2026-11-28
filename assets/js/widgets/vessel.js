@@ -44,6 +44,130 @@ function buildGlassVesselMesh(THREE, materials, profile, cfg, opts = {}) {
 }
 
 /**
+ * Opaque 3D InstancedMesh bubbles clinging & rising inside the optical gap
+ * between the liquid body and the outer glass wall (`transparent: false` so Three.js
+ * includes them in `transmissionRenderTarget` and never depth-culls them behind glass!).
+ */
+function createInstancedGlassBubbles(THREE, profile, {
+  count = 64,
+  baseRadius = 0.024,
+  speedMin = 0.25,
+  speedMax = 0.65,
+} = {}) {
+  const geo = new THREE.SphereGeometry(baseRadius, 8, 8);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xffffff,
+    emissiveIntensity: 1.35,
+    roughness: 0.12,
+    metalness: 0.05,
+    transparent: false,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+
+  const dummy = new THREE.Object3D();
+  const tmpColor = new THREE.Color(0xffffff);
+  const state = [];
+  for (let i = 0; i < count; i++) {
+    state.push({
+      active: false,
+      angle: Math.random() * Math.PI * 2,
+      y: profile.liquidYMin + 0.08,
+      vy: lerp(speedMin, speedMax, Math.random()),
+      angVel: (Math.random() - 0.5) * 0.5,
+      scale: 0.55 + Math.random() * 0.85,
+      age: 0,
+      ttl: 1.5,
+      phase: Math.random() * Math.PI * 2,
+    });
+    dummy.position.set(0, -99, 0);
+    dummy.scale.setScalar(0);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    mesh.setColorAt(i, tmpColor);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+
+  let cursor = 0;
+
+  function spawn(levelY, colorHex, burstBoost = 1.0) {
+    if (levelY <= profile.liquidYMin + 0.1) return;
+    let idx = -1;
+    for (let k = 0; k < count; k++) {
+      const i = (cursor + k) % count;
+      if (!state[i].active) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) idx = cursor;
+    cursor = (idx + 1) % count;
+
+    const b = state[idx];
+    b.active = true;
+    b.angle = Math.random() * Math.PI * 2;
+    b.y = lerp(profile.liquidYMin + 0.06, Math.max(profile.liquidYMin + 0.12, levelY - 0.09), Math.random());
+    b.vy = lerp(speedMin, speedMax, Math.random()) * (0.85 + burstBoost * 0.45);
+    b.angVel = (Math.random() - 0.5) * 0.65;
+    b.scale = (0.5 + Math.random() * 0.85) * (0.85 + burstBoost * 0.25);
+    b.age = 0;
+    b.ttl = 1.1 + Math.random() * 1.6;
+    b.phase = Math.random() * Math.PI * 2;
+
+    tmpColor.set(colorHex);
+    mesh.setColorAt(idx, tmpColor);
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+
+  function step(dt, t, levelY, glowHex) {
+    mat.emissive.set(glowHex);
+    const h = Math.min(dt, 0.05);
+    for (let i = 0; i < count; i++) {
+      const b = state[i];
+      if (!b.active) {
+        dummy.position.set(0, -99, 0);
+        dummy.scale.setScalar(0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+      b.age += h;
+      b.y += b.vy * h;
+      b.angle += (b.angVel + Math.sin(t * 3.0 + b.phase) * 0.3) * h;
+
+      if (b.age >= b.ttl || b.y >= levelY - 0.03) {
+        b.active = false;
+        dummy.position.set(0, -99, 0);
+        dummy.scale.setScalar(0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
+
+      const lifeT = b.age / b.ttl;
+      const env = Math.sin(clamp(lifeT, 0, 1) * Math.PI);
+      const r = sampleInnerRadius(profile, b.y) + 0.022;
+      dummy.position.set(Math.cos(b.angle) * r, b.y, Math.sin(b.angle) * r);
+      const s = b.scale * (0.35 + 0.65 * env);
+      dummy.scale.set(s, s * 1.12, s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function dispose() {
+    geo.dispose();
+    mat.dispose();
+  }
+
+  return { mesh, spawn, step, dispose };
+}
+
+/**
  * 1. MAGIC POTION FLASK (`potion`)
  * Tall alchemical glass flask with brass collar, porous cork stopper, wax seal,
  * swirling luminescent liquid with dynamic meniscus, rising bubbles, and magic motes.
@@ -107,15 +231,14 @@ export function createPotionWidget(ctx, initialCfg) {
   });
   bodyPivot.add(liq.group);
 
-  // Rising luminous bubbles inside the potion
-  const bubbles = particles.createParticleField(THREE, {
-    maxCount: 95,
-    texture: materials.getBubbleTexture(),
-    baseSize: 16,
-    additive: true,
-    renderOrder: 6,
+  // Rising luminous 3D bubbles inside the potion (opaque so optically refracted through glass!)
+  const bubbles = createInstancedGlassBubbles(THREE, profile, {
+    count: 72,
+    baseRadius: 0.025,
+    speedMin: 0.38,
+    speedMax: 0.85,
   });
-  bodyPivot.add(bubbles.points);
+  bodyPivot.add(bubbles.mesh);
 
   // Ambient orbiting magical stardust & donation burst sparkles
   const motes = particles.createParticleField(THREE, {
@@ -159,27 +282,10 @@ export function createPotionWidget(ctx, initialCfg) {
     levelSpring.setTarget(goalLevel);
   }
 
-  function spawnBubbleBurst(count, levelY) {
-    const glowRgb = hexToRgbArray(THREE, cfg.palette.glow);
-    const accRgb = hexToRgbArray(THREE, cfg.palette.accent);
+  function spawnBubbleBurst(count, levelY, burstBoost = 1.0) {
     for (let i = 0; i < count; i++) {
-      const y = lerp(profile.liquidYMin + 0.08, Math.max(profile.liquidYMin + 0.14, levelY - 0.1), Math.random());
-      const maxR = sampleInnerRadius(profile, y) * 0.78;
-      const r = Math.sqrt(Math.random()) * maxR;
-      const a = Math.random() * Math.PI * 2;
-      const col = Math.random() > 0.35 ? glowRgb : accRgb;
-      bubbles.spawn({
-        x: Math.cos(a) * r,
-        y,
-        z: Math.sin(a) * r,
-        vx: (Math.random() - 0.5) * 0.12,
-        vy: 0.45 + Math.random() * 0.75,
-        vz: (Math.random() - 0.5) * 0.12,
-        size: 0.55 + Math.random() * 0.95,
-        ttl: 0.9 + Math.random() * 1.4,
-        color: col,
-        alpha: 0.9,
-      });
+      const col = Math.random() > 0.35 ? cfg.palette.glow : cfg.palette.accent;
+      bubbles.spawn(levelY, col, burstBoost);
     }
   }
 
@@ -258,32 +364,14 @@ export function createPotionWidget(ctx, initialCfg) {
     studio.setCoreLight(cfg.palette.glow, 2.0 + flashEnergy * 2.8);
 
     // Ambient bubbles inside liquid
-    const bubbleRate = (cfg.params.bubbles ?? 0.72) * 14;
+    const bubbleRate = (cfg.params.bubbles ?? 0.72) * 18;
     bubbleAccum += dt * bubbleRate;
     while (bubbleAccum >= 1) {
       bubbleAccum -= 1;
-      spawnBubbleBurst(1, levelY);
+      spawnBubbleBurst(1, levelY, 0.8);
     }
 
-    bubbles.step(dt, (i, i3, h, age01, pos, vel, sizes, alphas, seed) => {
-      pos[i3] += (vel[i3] + Math.sin(t * 3.5 + seed[i]) * 0.08) * h;
-      pos[i3 + 1] += vel[i3 + 1] * h;
-      pos[i3 + 2] += (vel[i3 + 2] + Math.cos(t * 3.1 + seed[i]) * 0.08) * h;
-
-      // Clamp horizontally inside vessel profile & pop at meniscus
-      const maxR = sampleInnerRadius(profile, pos[i3 + 1]) * 0.88;
-      const rr = Math.hypot(pos[i3], pos[i3 + 2]);
-      if (rr > maxR && rr > 0.001) {
-        pos[i3] *= maxR / rr;
-        pos[i3 + 2] *= maxR / rr;
-      }
-      if (pos[i3 + 1] >= levelY - 0.03) {
-        alphas[i] = 0;
-        pos[i3 + 1] = -999;
-      } else {
-        alphas[i] = Math.sin(age01 * Math.PI) * 0.88;
-      }
-    });
+    bubbles.step(dt, t, levelY, cfg.palette.glow);
 
     // Ambient floating magic motes outside flask
     if (idle) {
@@ -416,15 +504,14 @@ export function createAppleWidget(ctx, initialCfg) {
   });
   applePivot.add(liq.group);
 
-  // Slow suspended air bubbles trapped in viscous syrup
-  const syrupBubbles = particles.createParticleField(THREE, {
-    maxCount: 55,
-    texture: materials.getBubbleTexture(),
-    baseSize: 13,
-    additive: true,
-    renderOrder: 6,
+  // Slow suspended 3D air bubbles trapped in viscous syrup (opaque so visible through optical glass!)
+  const syrupBubbles = createInstancedGlassBubbles(THREE, profile, {
+    count: 48,
+    baseRadius: 0.022,
+    speedMin: 0.11,
+    speedMax: 0.24,
   });
-  applePivot.add(syrupBubbles.points);
+  applePivot.add(syrupBubbles.mesh);
 
   // Glossy rolling syrup droplets clinging to inside upper glass wall after donations
   const dripMat = new THREE.MeshPhysicalMaterial({
@@ -497,22 +584,8 @@ export function createAppleWidget(ctx, initialCfg) {
     const levelY = liq.uniforms.uLevelY.value;
     triggerDrips(Math.min(6, Math.round(2 + power * 3)), levelY);
 
-    const glowRgb = hexToRgbArray(THREE, cfg.palette.glow);
-    for (let i = 0; i < Math.round(8 + power * 12); i++) {
-      const y = lerp(profile.liquidYMin + 0.1, Math.max(profile.liquidYMin + 0.14, levelY - 0.08), Math.random());
-      const maxR = sampleInnerRadius(profile, y) * 0.78;
-      const r = Math.sqrt(Math.random()) * maxR;
-      const a = Math.random() * Math.PI * 2;
-      syrupBubbles.spawn({
-        x: Math.cos(a) * r,
-        y,
-        z: Math.sin(a) * r,
-        vy: 0.14 + Math.random() * 0.24,
-        size: 0.45 + Math.random() * 0.7,
-        ttl: 1.6 + Math.random() * 1.8,
-        color: glowRgb,
-        alpha: 0.78,
-      });
+    for (let i = 0; i < Math.round(10 + power * 14); i++) {
+      syrupBubbles.spawn(levelY, Math.random() > 0.3 ? cfg.palette.glow : cfg.palette.accent, 1.0 + power * 0.4);
     }
   }
 
@@ -561,35 +634,13 @@ export function createAppleWidget(ctx, initialCfg) {
     }
 
     // Slow trapped syrup bubbles
-    bubbleAccum += dt * (cfg.params.bubbles ?? 0.55) * 4.5;
-    if (bubbleAccum >= 1) {
+    bubbleAccum += dt * (cfg.params.bubbles ?? 0.55) * 8.5;
+    while (bubbleAccum >= 1) {
       bubbleAccum -= 1;
-      const y = lerp(profile.liquidYMin + 0.08, Math.max(profile.liquidYMin + 0.12, levelY - 0.1), Math.random());
-      const maxR = sampleInnerRadius(profile, y) * 0.72;
-      const r = Math.sqrt(Math.random()) * maxR;
-      const a = Math.random() * Math.PI * 2;
-      syrupBubbles.spawn({
-        x: Math.cos(a) * r,
-        y,
-        z: Math.sin(a) * r,
-        vy: 0.12 + Math.random() * 0.15,
-        size: 0.4 + Math.random() * 0.55,
-        ttl: 2.2 + Math.random() * 1.8,
-        color: hexToRgbArray(THREE, cfg.palette.glow),
-        alpha: 0.65,
-      });
+      syrupBubbles.spawn(levelY, cfg.palette.glow, 0.7);
     }
 
-    syrupBubbles.step(dt, (i, i3, h, age01, pos, vel, sizes, alphas, seed) => {
-      pos[i3] += Math.sin(t * 1.8 + seed[i]) * 0.02 * h;
-      pos[i3 + 1] += vel[i3 + 1] * h;
-      if (pos[i3 + 1] >= levelY - 0.03) {
-        alphas[i] = 0;
-        pos[i3 + 1] = -999;
-      } else {
-        alphas[i] = Math.sin(age01 * Math.PI) * 0.75;
-      }
-    });
+    syrupBubbles.step(dt, t, levelY, cfg.palette.glow);
   }
 
   function dispose() {
@@ -1208,53 +1259,81 @@ export function createSnowglobeWidget(ctx, initialCfg) {
   starTop.position.set(-0.04, 0.54, -0.02);
   globePivot.add(starTop);
 
-  // 180 swirling crystalline 3D snowflakes inside the dome
-  const snowCount = 180;
-  const flakes = particles.createParticleField(THREE, {
-    maxCount: snowCount,
-    texture: materials.getSnowflakeTexture(),
-    baseSize: 15,
-    additive: true,
-    renderOrder: 7,
+  // 220 swirling crystalline 3D snowflakes inside the dome.
+  // Built as an opaque InstancedMesh (`transparent: false`) so Three.js includes
+  // EVERY snowflake in `transmissionRenderTarget` (real optical dome refraction +
+  // proper 3D depth sorting around the pine trees, zero depth-culling by the glass shell!).
+  const snowCount = 220;
+  const flakeGeo = new THREE.OctahedronGeometry(0.028, 0);
+  const flakeMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xeef8ff,
+    emissiveIntensity: 1.55,
+    roughness: 0.15,
+    metalness: 0.1,
+    transparent: false,
   });
-  globePivot.add(flakes.points);
+  const flakeMesh = new THREE.InstancedMesh(flakeGeo, flakeMat, snowCount);
+  flakeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  flakeMesh.frustumCulled = false;
+  globePivot.add(flakeMesh);
 
-  // Pre-seed snowflakes inside dome sphere (center y=0.26, R=0.76)
+  const flakeDummy = new THREE.Object3D();
+  const flakeTmpColor = new THREE.Color(0xffffff);
+
+  // Pre-seed snowflakes evenly inside dome sphere (center y=0.26, R=0.75)
   const flakeState = [];
   for (let i = 0; i < snowCount; i++) {
     const u = Math.random();
     const v = Math.random();
     const theta = u * Math.PI * 2;
     const phi = Math.acos(2 * v - 1);
-    const rad = Math.cbrt(Math.random()) * 0.74;
+    const rad = Math.cbrt(Math.random()) * 0.72;
     const fx = rad * Math.sin(phi) * Math.cos(theta);
-    const fy = 0.26 + rad * Math.cos(phi);
+    const fy = Math.max(-0.22, 0.26 + rad * Math.cos(phi));
     const fz = rad * Math.sin(phi) * Math.sin(theta);
     flakeState.push({
       x: fx,
-      y: Math.max(-0.22, fy),
-      z: fz,
-      vx: 0,
-      vy: -0.08 - Math.random() * 0.12,
-      vz: 0,
-      phase: Math.random() * Math.PI * 2,
-      size: 0.38 + Math.random() * 0.65,
-    });
-    flakes.spawn({
-      x: fx,
       y: fy,
       z: fz,
-      size: 0.5,
-      ttl: 999999,
-      color: [0.95, 0.98, 1.0],
-      alpha: 0.85,
+      vx: (Math.random() - 0.5) * 0.08,
+      vy: -0.10 - Math.random() * 0.14,
+      vz: (Math.random() - 0.5) * 0.08,
+      phase: Math.random() * Math.PI * 2,
+      spinX: (Math.random() - 0.5) * 3.2,
+      spinY: (Math.random() - 0.5) * 3.2,
+      size: 0.52 + Math.random() * 0.85,
+      isAccent: i % 5 === 0,
     });
+    flakeDummy.position.set(fx, fy, fz);
+    flakeDummy.scale.setScalar(0.8);
+    flakeDummy.updateMatrix();
+    flakeMesh.setMatrixAt(i, flakeDummy.matrix);
+    flakeMesh.setColorAt(i, flakeTmpColor);
   }
+  flakeMesh.instanceMatrix.needsUpdate = true;
+  if (flakeMesh.instanceColor) flakeMesh.instanceColor.needsUpdate = true;
 
   const shakeSpringX = new physics.Spring1D(0, { stiffness: 185, damping: 7.2 });
   const shakeSpringZ = new physics.Spring1D(0, { stiffness: 170, damping: 7.0 });
   let swirlEnergy = 0.25;
   let flashEnergy = 0;
+
+  function recolorFlakes() {
+    const glowCol = new THREE.Color(cfg.palette.glow);
+    const accCol = new THREE.Color(cfg.palette.accent);
+    const white = new THREE.Color(0xf8fcff);
+    flakeMat.emissive.copy(white).lerp(glowCol, 0.35);
+    for (let i = 0; i < snowCount; i++) {
+      if (flakeState[i].isAccent) {
+        flakeTmpColor.copy(accCol).lerp(white, 0.22);
+      } else {
+        flakeTmpColor.copy(white).lerp(glowCol, 0.28);
+      }
+      flakeMesh.setColorAt(i, flakeTmpColor);
+    }
+    if (flakeMesh.instanceColor) flakeMesh.instanceColor.needsUpdate = true;
+  }
 
   function applyConfig(nextCfg) {
     cfg = nextCfg;
@@ -1265,6 +1344,7 @@ export function createSnowglobeWidget(ctx, initialCfg) {
     brassMat.color.set(cfg.palette.accent);
     starMat.color.set(cfg.palette.accent);
     starMat.emissive.set(cfg.palette.accent);
+    recolorFlakes();
   }
   applyConfig(cfg);
 
@@ -1276,21 +1356,22 @@ export function createSnowglobeWidget(ctx, initialCfg) {
   function donate(_evt, power = 1.0) {
     shakeSpringX.impulse((Math.random() > 0.5 ? 1 : -1) * 5.2 * power);
     shakeSpringZ.impulse((Math.random() > 0.5 ? 1 : -1) * 4.4 * power);
-    swirlEnergy = clamp(swirlEnergy + 1.4 + power * 1.4, 0, 3.6);
+    swirlEnergy = clamp(swirlEnergy + 1.6 + power * 1.5, 0, 3.8);
     flashEnergy = clamp(flashEnergy + 0.9 + power * 0.6, 0, 1.8);
-    // Kick settled snowflakes up into the blizzard!
+    // Kick snowflakes up into a sparkling blizzard vortex!
     for (const f of flakeState) {
       const a = Math.random() * Math.PI * 2;
-      f.vx += Math.cos(a) * (0.4 + Math.random() * 0.8) * power;
-      f.vy += (0.5 + Math.random() * 1.1) * power;
-      f.vz += Math.sin(a) * (0.4 + Math.random() * 0.8) * power;
+      f.vx += Math.cos(a) * (0.45 + Math.random() * 0.9) * power;
+      f.vy += (0.55 + Math.random() * 1.15) * power;
+      f.vz += Math.sin(a) * (0.45 + Math.random() * 0.9) * power;
     }
   }
 
   function update(dt, t) {
     const idle = cfg.behavior.idle !== false;
-    const baseSnow = cfg.params.snow ?? 0.65;
-    swirlEnergy = Math.max(baseSnow * 0.45, swirlEnergy * Math.exp(-dt * 0.45));
+    const baseSnow = clamp(cfg.params.snow ?? 0.65, 0, 1);
+    const targetSwirl = baseSnow * 0.85;
+    swirlEnergy = Math.max(targetSwirl, swirlEnergy * Math.exp(-dt * 0.55));
     flashEnergy *= Math.exp(-dt * 1.6);
 
     const sx = shakeSpringX.step(dt);
@@ -1303,67 +1384,72 @@ export function createSnowglobeWidget(ctx, initialCfg) {
 
     starTop.rotation.y = t * 1.4;
     starMat.emissiveIntensity = 1.8 + flashEnergy * 3.0 + Math.sin(t * 3.2) * 0.4;
+    flakeMat.emissiveIntensity = 1.35 + baseSnow * 0.55 + flashEnergy * 1.2;
     studio.setCoreLight(cfg.palette.glow, 1.9 + flashEnergy * 2.5);
 
-    const glowCol = hexToRgbArray(THREE, cfg.palette.glow);
-    const accCol = hexToRgbArray(THREE, cfg.palette.accent);
+    // Snow intensity slider visibly controls flake count (0 -> 220), scale, and snowfall speed!
+    const activeCount =
+      baseSnow <= 0.01 && flashEnergy < 0.05
+        ? 0
+        : Math.min(snowCount, Math.round(lerp(24, snowCount, clamp(baseSnow + flashEnergy * 0.35, 0, 1))));
+    const fallGravity = -0.14 - baseSnow * 0.24;
+    const sizeMult = 0.72 + baseSnow * 0.62 + flashEnergy * 0.18;
+    const h = Math.min(dt, 0.05);
 
-    flakes.step(dt, (i, i3, h, _age01, pos, _vel, sizes, alphas) => {
+    for (let i = 0; i < snowCount; i++) {
+      if (i >= activeCount) {
+        flakeDummy.position.set(0, -99, 0);
+        flakeDummy.scale.setScalar(0);
+        flakeDummy.updateMatrix();
+        flakeMesh.setMatrixAt(i, flakeDummy.matrix);
+        continue;
+      }
+
       const f = flakeState[i];
-      if (!f) return;
-
-      // Vortex tangential swirl + gentle gravity drift
-      const rx = f.x;
-      const rz = f.z;
-      const swirl = swirlEnergy * 1.45;
-      f.vx += (-rz * swirl - f.vx * 1.8 + Math.sin(t * 1.9 + f.phase) * 0.25) * h;
-      f.vz += (rx * swirl - f.vz * 1.8 + Math.cos(t * 1.7 + f.phase) * 0.25) * h;
-      f.vy += (-0.16 + swirlEnergy * 0.14 * Math.sin(t * 2.4 + f.phase) - f.vy * 1.4) * h;
+      const swirl = swirlEnergy * 1.55;
+      f.vx += (-f.z * swirl - f.vx * 1.65 + Math.sin(t * 1.9 + f.phase) * (0.18 + baseSnow * 0.22)) * h;
+      f.vz += (f.x * swirl - f.vz * 1.65 + Math.cos(t * 1.7 + f.phase) * (0.18 + baseSnow * 0.22)) * h;
+      f.vy += (fallGravity + swirlEnergy * 0.18 * Math.sin(t * 2.5 + f.phase) - f.vy * 1.35) * h;
 
       f.x += f.vx * h;
       f.y += f.vy * h;
       f.z += f.vz * h;
 
-      // Respawn at dome top when flake settles on snowy mound
-      if (f.y < -0.26) {
+      // Respawn smoothly near dome crown when flake settles on snowy mound
+      if (f.y < -0.25) {
         const a = Math.random() * Math.PI * 2;
-        const r = Math.sqrt(Math.random()) * 0.56;
+        const r = Math.sqrt(Math.random()) * 0.54;
         f.x = Math.cos(a) * r;
         f.z = Math.sin(a) * r;
-        f.y = 0.85 + Math.random() * 0.16;
-        f.vy = -0.08;
+        f.y = 0.84 + Math.random() * 0.14;
+        f.vy = fallGravity * 0.5;
       }
 
-      // Confine strictly inside optical glass sphere (center 0, 0.26, 0; max R = 0.76)
+      // Confine strictly inside optical glass sphere (center 0, 0.26, 0; max R = 0.74)
       const dy = f.y - 0.26;
       const dist = Math.hypot(f.x, dy, f.z);
-      if (dist > 0.76) {
-        const k = 0.76 / dist;
+      if (dist > 0.74) {
+        const k = 0.74 / dist;
         f.x *= k;
         f.y = 0.26 + dy * k;
         f.z *= k;
-        f.vx *= -0.4;
-        f.vz *= -0.4;
+        f.vx *= -0.45;
+        f.vz *= -0.45;
       }
 
-      pos[i3] = f.x;
-      pos[i3 + 1] = f.y;
-      pos[i3 + 2] = f.z;
-      sizes[i] = f.size * (0.85 + baseSnow * 0.45);
-      alphas[i] = clamp(0.45 + swirlEnergy * 0.35 + 0.2 * Math.sin(t * 5 + f.phase), 0.15, 1.0);
-
-      // Tint occasional sparkles with accent color during donation blizzard
-      const colAttr = flakes.points.geometry.attributes.aColor;
-      if (i % 5 === 0) {
-        colAttr.setXYZ(i, accCol[0], accCol[1], accCol[2]);
-      } else {
-        colAttr.setXYZ(i, lerp(0.92, glowCol[0], 0.35), lerp(0.96, glowCol[1], 0.35), lerp(1.0, glowCol[2], 0.35));
-      }
-    });
+      const twinkle = 0.78 + 0.28 * Math.sin(t * 5.2 + f.phase);
+      const sc = f.size * sizeMult * twinkle;
+      flakeDummy.position.set(f.x, f.y, f.z);
+      flakeDummy.rotation.set(t * f.spinX + f.phase, t * f.spinY, f.phase);
+      // Slightly flattened sparkling snow crystal diamond proportions
+      flakeDummy.scale.set(sc, sc * 1.25, sc * 0.55);
+      flakeDummy.updateMatrix();
+      flakeMesh.setMatrixAt(i, flakeDummy.matrix);
+    }
+    flakeMesh.instanceMatrix.needsUpdate = true;
   }
 
   function dispose() {
-    flakes.dispose();
     disposeObjectTree(root);
   }
 
