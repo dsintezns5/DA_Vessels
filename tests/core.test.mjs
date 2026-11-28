@@ -7,6 +7,7 @@ import { createAlertQueue } from '../assets/js/core/queue.js';
 import { formatMoney, computeDonationPower, escapeHtml } from '../assets/js/core/format.js';
 import { parseCentrifugoFrame } from '../assets/js/da/centrifugo.js';
 import { buildAuthorizeUrl, parseAuthCallback, inspectJwtToken } from '../assets/js/da/oauth.js';
+import { createDAApiClient } from '../assets/js/da/api.js';
 import { VESSEL_PROFILES, buildProfileLUT, sampleInnerRadius } from '../assets/js/gfx/profiles.js';
 import { Spring1D, SloshPendulum2D, MultiModeJiggle } from '../assets/js/gfx/physics.js';
 import relayWorker from '../worker/da-relay.js';
@@ -252,4 +253,41 @@ test('worker/da-relay.js: enforces route allowlist, OPTIONS preflight, X-DA-Toke
     {}
   );
   assert.equal(noAuth.status, 401);
+});
+
+test('api: uses X-DA-Token immediately for built-in relay and falls back on stripped Authorization', async () => {
+  const seenHeaders = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    seenHeaders.push(init.headers);
+    if (init.headers['X-DA-Token'] === 'tok_123') {
+      return new Response(JSON.stringify({ data: { id: 1, name: 'Test', socket_connection_token: 'sock' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response(JSON.stringify({ error: 'No token' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    // 1) Built-in relay -> X-DA-Token on first try (1 request, zero 401!)
+    const builtInClient = createDAApiClient({ token: 'tok_123', relay: BUILT_IN_DA_APP.relay });
+    const u1 = await builtInClient.getUserOAuth();
+    assert.equal(u1.id, 1);
+    assert.equal(seenHeaders.length, 1);
+    assert.equal(seenHeaders[0]['X-DA-Token'], 'tok_123');
+
+    // 2) Custom relay where AdGuard strips Authorization -> retries with X-DA-Token and remembers it!
+    seenHeaders.length = 0;
+    const customClient = createDAApiClient({ token: 'tok_123', relay: 'https://custom-relay.workers.dev' });
+    const u2 = await customClient.getUserOAuth();
+    assert.equal(u2.id, 1);
+    assert.equal(seenHeaders.length, 2);
+    assert.equal(seenHeaders[0].Authorization, 'Bearer tok_123');
+    assert.equal(seenHeaders[1]['X-DA-Token'], 'tok_123');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
