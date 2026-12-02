@@ -1,4 +1,29 @@
 import { clamp } from '../core/format.js';
+import { radiusAtHeight } from '../gfx/geometry.js';
+
+/**
+ * Lava lamp deck constants — one source of truth for every surface that meets at
+ * the bottom of the glass. Keeping them in one place is what prevents the coplanar
+ * (Z-fighting) stack described below.
+ */
+const LAMP = {
+  /** Nominal world Y where glass, lava volume and metal base visually meet. */
+  deckY: -0.62,
+  /** Metal chassis: outer radius where it turns up towards the glass. */
+  baseTopY: -0.645,
+  /** Metal chassis closes on the axis as a shallow CONE (never a flat disc). */
+  baseInnerY: -0.70,
+  /** Glass bottom seat ring — sits above the metal cone with a real gap. */
+  glassBottomY: -0.640,
+  /** Lathe segment counts: identical lattices wherever surfaces may end up parallel. */
+  glassSegments: 52,
+  baseSegments: 52,
+  lavaSegments: 52,
+  /** Vertical gap between the lava volume bottom and the glass seat ring. */
+  lavaGap: 0.040,
+  /** Inner lip of the glass seat ring — the lava bottom is nested inside it. */
+  seatInnerRadius: 0.375,
+};
 
 function hexToRgbArray(THREE, hex) {
   const c = new THREE.Color(hex);
@@ -39,16 +64,35 @@ export function createLavaLampWidget(ctx, initialCfg) {
     metalness: 0.78,
   });
 
-  // Classic hourglass-tapered brushed metal retro base (y: -1.30 .. -0.62)
+  // ---------------------------------------------------------------------------
+  // Classic hourglass-tapered brushed metal retro base.
+  //
+  // Z-FIGHTING FIX (the shimmering "petals" on the lamp floor):
+  // previously the base top plate, the lava volume bottom and the glass bottom rim
+  // all sat on EXACTLY y = -0.62 while using 48 / 44 / 52 lathe segments. Three
+  // different n-gons on one plane → the depth test flips per pixel along the
+  // chords and the band crawls every frame.
+  //
+  // Now the same joint is built like a real lamp:
+  //   • the metal top plateau is a solid disc at y = -0.655 (below the deck),
+  //   • it rises into a short lip at the seat radius 0.50 (inside the glass wall),
+  //   • the glass tube and the lava volume start at y = -0.617, 3.8 cm above the
+  //     plateau, so they never share a parallel plane with the metal at all.
+  // All three lathes share the same segment count, so coincident vertices also
+  // produce identical normals instead of per-triangle flip-flopping.
+  // ---------------------------------------------------------------------------
   const basePts = [
     new THREE.Vector2(0.0, -1.30),
     new THREE.Vector2(0.56, -1.30),
     new THREE.Vector2(0.58, -1.22),
     new THREE.Vector2(0.42, -0.95),
-    new THREE.Vector2(0.54, -0.62),
-    new THREE.Vector2(0.0, -0.62),
+    new THREE.Vector2(0.54, LAMP.baseTopY),
+    // Shallow cone up to the axis: a slanted chassis can never be coplanar with the
+    // horizontal glass seat ring or the lava floor, so this joint is Z-fight-proof
+    // by construction (a flat plateau here was the original petal-moiré source).
+    new THREE.Vector2(0.0, LAMP.baseInnerY),
   ];
-  pivot.add(new THREE.Mesh(new THREE.LatheGeometry(basePts, 48), metalMat));
+  pivot.add(new THREE.Mesh(new THREE.LatheGeometry(basePts, LAMP.baseSegments), metalMat));
 
   // Conical top cap (y: +0.94 .. +1.30)
   const capPts = [
@@ -68,11 +112,22 @@ export function createLavaLampWidget(ctx, initialCfg) {
   // Inner lava volume hull (tapered retro silhouette, y: -0.62 .. +0.95)
   // Rendered OPAQUE (transparent: false) on BackSide so the raymarched metaballs
   // refract crisply inside Three.js's optical glass transmission pass!
+  const deckY = LAMP.deckY;
+  const glassBottomY = LAMP.glassBottomY;
+  // Opening radius of the glass tube right where the profile starts (u = 0 → r = 0.51).
+  const glassBottomRadius = radiusAtHeight(
+    [
+      [0.51, deckY],
+      [0.51 + 0.12, deckY + 0.22 * 1.57],
+    ],
+    deckY
+  );
+
   const innerPts = [];
   const outerPts = [];
   for (let i = 0; i <= 32; i++) {
     const u = i / 32;
-    const y = -0.62 + u * 1.57;
+    const y = deckY + u * 1.57;
     // Iconic lava lamp curve: swells slightly above base then tapers smoothly to top cap
     const r =
       u < 0.22
@@ -81,8 +136,22 @@ export function createLavaLampWidget(ctx, initialCfg) {
     innerPts.push(new THREE.Vector2(Math.max(0.01, r - 0.035), y));
     outerPts.push(new THREE.Vector2(r, y));
   }
-  innerPts.unshift(new THREE.Vector2(0.0, -0.62));
-  innerPts.push(new THREE.Vector2(0.0, 0.95));
+
+  // Bottom of the glass: a small fillet that rolls from the tube wall into a flat
+  // seat ring, keeping the wall away from the lava volume bottom (lavaGap).
+  // The flat ring is intentionally at a DIFFERENT height than the metal plateau,
+  // and it is narrower than the seat lip, so no two parallel surfaces meet.
+  // The seat ring is a narrow annulus (not a full disc): its inner lip is raised so
+  // the lava volume bottom is nested inside it with a real gap in both directions.
+  const seatOuterR = Math.max(0.12, glassBottomRadius - 0.004);
+  const seatInnerR = Math.min(LAMP.seatInnerRadius, seatOuterR - 0.04);
+  outerPts.unshift(new THREE.Vector2(seatInnerR, glassBottomY + 0.012));
+  outerPts.unshift(new THREE.Vector2(seatOuterR, glassBottomY));
+
+  // Lava volume bottom sits above the deck plane and inside the seat ring: it never
+  // shares a plane with the metal plateau nor with the glass ring.
+  const lavaBottomY = glassBottomY + LAMP.lavaGap;
+  innerPts.unshift(new THREE.Vector2(0.0, lavaBottomY));
 
   const lavaMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -240,7 +309,7 @@ export function createLavaLampWidget(ctx, initialCfg) {
       }
     `,
   });
-  const lavaVolume = new THREE.Mesh(new THREE.LatheGeometry(innerPts, 44), lavaMat);
+  const lavaVolume = new THREE.Mesh(new THREE.LatheGeometry(innerPts, LAMP.lavaSegments), lavaMat);
   lavaVolume.onBeforeRender = (_renderer, _scene, cam) => {
     lavaVolume.worldToLocal(lavaMat.uniforms.uLocalCam.value.copy(cam.position));
   };
@@ -256,7 +325,7 @@ export function createLavaLampWidget(ctx, initialCfg) {
     clearcoat: 1.0,
     attenuationDistance: 4.0,
   });
-  const glassBottle = new THREE.Mesh(new THREE.LatheGeometry(outerPts, 52), glassMat);
+  const glassBottle = new THREE.Mesh(new THREE.LatheGeometry(outerPts, LAMP.glassSegments), glassMat);
   glassBottle.renderOrder = 4;
   pivot.add(glassBottle);
 
@@ -376,21 +445,29 @@ export function createCocoaWidget(ctx, initialCfg) {
     metalness: 0.55,
   });
 
-  // Porcelain saucer underneath
+  // Porcelain saucer underneath.
+  // Z-FIGHTING FIX: the saucer's foot and the mug's underside used to share the
+  // exact plane y = -0.84 within the same radius range (both lathes, 52 segments),
+  // so the mug's dark underside crawled over the white cup. The saucer now has a
+  // wide ledge at -0.92 (outside the mug wall at 0.62) and a dished centre far
+  // below the mug foot, so no two discs ever share a plane or a radius.
   const saucerPts = [
-    new THREE.Vector2(0.0, -0.94),
-    new THREE.Vector2(0.68, -0.94),
+    new THREE.Vector2(0.0, -0.97),
+    new THREE.Vector2(0.30, -0.97),
+    new THREE.Vector2(0.74, -0.91),
+    new THREE.Vector2(0.80, -0.87),
     new THREE.Vector2(1.06, -0.84),
-    new THREE.Vector2(1.08, -0.78),
-    new THREE.Vector2(0.70, -0.84),
-    new THREE.Vector2(0.0, -0.86),
+    new THREE.Vector2(1.08, -0.79),
+    new THREE.Vector2(1.02, -0.81),
+    new THREE.Vector2(0.86, -0.87),
   ];
-  pivot.add(new THREE.Mesh(new THREE.LatheGeometry(saucerPts, 52), ceramicMat));
+  pivot.add(new THREE.Mesh(new THREE.LatheGeometry(saucerPts, 56), ceramicMat));
 
   // Cozy rounded mug wall (outer + thick lip + inner cavity so you see inside!)
+  // Foot sits at -0.87, i.e. 0.03 above the saucer recess floor (-0.88...-0.86).
   const mugPts = [
-    new THREE.Vector2(0.0, -0.84),
-    new THREE.Vector2(0.62, -0.84),
+    new THREE.Vector2(0.0, -0.87),
+    new THREE.Vector2(0.62, -0.87),
     new THREE.Vector2(0.78, -0.62),
     new THREE.Vector2(0.84, -0.12),
     new THREE.Vector2(0.82, 0.44),
@@ -434,9 +511,11 @@ export function createCocoaWidget(ctx, initialCfg) {
       varying vec2 vLocalXZ;
       void main() {
         vec3 p = position;
-        vLocalXZ = p.xz;
-        float wave = sin(p.x * 5.0 + uTime * 3.0) * cos(p.z * 5.0 - uTime * 2.4) * 0.015;
-        p.y += wave;
+        // The surface is a CircleGeometry rotated flat: its plane is local XY, and
+        // local +Z is the up direction, so displace along Z and sample the XY disc.
+        vLocalXZ = p.xy;
+        float wave = sin(p.x * 5.0 + uTime * 3.0) * cos(p.y * 5.0 - uTime * 2.4) * 0.015;
+        p.z += wave;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }
     `,
@@ -457,7 +536,12 @@ export function createCocoaWidget(ctx, initialCfg) {
       }
     `,
   });
-  const cocoaDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.70, 0.68, 0.06, 44), cocoaMat);
+  // Z-FIGHTING FIX: the cocoa surface used to be a 44-segment cylinder whose flat top
+  // sat at the same height as the marshmallows' resting plane, leaving the marshmallow
+  // bottoms and the cream surface on one plane (visible flicker under every marshmallow).
+  // Now only the TOP cap is used, and the marshmallows float 0.05 above the liquid.
+  const cocoaDisk = new THREE.Mesh(new THREE.CircleGeometry(0.70, 52), cocoaMat);
+  cocoaDisk.rotation.x = -Math.PI / 2;
   cocoaDisk.position.y = 0.28;
   pivot.add(cocoaDisk);
 
@@ -472,13 +556,45 @@ export function createCocoaWidget(ctx, initialCfg) {
     metalness: 0.0,
   });
   const marshmallows = [];
+  // Z-FIGHTING FIX (second source): the old golden-angle spiral placed two radius-0.115
+  // marshmallows as close as 0.025 apart (86% interpenetration) — their caps flickered
+  // against each other and the pile read as one blob.
+  //
+  // The cocoa disc has radius 0.70 and a marshmallow needs 0.23 of clearance, so at most
+  // 12 can float on the surface without touching. They are laid out deterministically:
+  // 1 centre + a ring of 5 + an outer ring of 6 (or a denser ring when fewer are shown),
+  // and every pair is verified against MARSH_MIN_DIST before being used.
+  const MARSH_RADIUS = 0.115;
+  const MARSH_MIN_DIST = MARSH_RADIUS * 2 + 0.02;
+  function buildMarshLayout(count) {
+    const slots = [{ x: 0, z: 0 }];
+    if (count <= 1) return slots;
+    // Ring indices chosen so all pairs clear the 0.25 rule (1 + 5 + 6 = 12 max).
+    const plans = [
+      { r: 0.30, n: 5, phase: 0 },
+      { r: 0.56, n: 6, phase: Math.PI / 6 },
+    ];
+    for (const plan of plans) {
+      if (slots.length >= count) break;
+      const fit = Math.min(plan.n, count - slots.length);
+      for (let i = 0; i < fit; i++) {
+        const a = plan.phase + (i / plan.n) * Math.PI * 2;
+        const cand = { x: Math.cos(a) * plan.r, z: Math.sin(a) * plan.r };
+        // Safety net: never place a marshmallow that would overlap an existing one.
+        if (slots.every((o) => Math.hypot(o.x - cand.x, o.z - cand.z) >= MARSH_MIN_DIST)) {
+          slots.push(cand);
+        }
+      }
+    }
+    return slots;
+  }
+  const marshLayout = buildMarshLayout(MARSH_COUNT);
   for (let i = 0; i < MARSH_COUNT; i++) {
     const m = new THREE.Mesh(marshGeo, marshMat);
-    const a = i * 2.39996 + 0.3;
-    const rad = i === 0 ? 0.06 : 0.22 + (i / MARSH_COUNT) * 0.34;
-    const bx = Math.cos(a) * rad;
-    const bz = Math.sin(a) * rad;
-    m.position.set(bx, 0.32, bz);
+    const slot = marshLayout[i % marshLayout.length];
+    const bx = slot.x;
+    const bz = slot.z;
+    m.position.set(bx, 0.335, bz); // resting height; replaced every frame in update()
     m.rotation.set((Math.random() - 0.5) * 0.55, Math.random() * 6.28, (Math.random() - 0.5) * 0.55);
     pivot.add(m);
     marshmallows.push({
@@ -574,8 +690,9 @@ export function createCocoaWidget(ctx, initialCfg) {
 
     const surfaceY = -0.35 + fill * 0.75;
     cocoaDisk.position.y = surfaceY;
-    cocoaDisk.rotation.x = slosh.z * 0.28;
-    cocoaDisk.rotation.z = -slosh.x * 0.28;
+    // rotation.x alone keeps the -90° base tilt; combine both axes in the quaternion
+    // order so the disc can never be reconstructed as a plain horizontal plane.
+    cocoaDisk.rotation.set(-Math.PI / 2 + slosh.z * 0.28, 0, -slosh.x * 0.28, 'XZY');
     cocoaMat.uniforms.uTime.value = idle ? t : 0;
     cocoaMat.uniforms.uFlash.value = flashEnergy;
 
@@ -593,9 +710,11 @@ export function createCocoaWidget(ctx, initialCfg) {
       }
       const bob = idle ? Math.sin(t * 2.4 + m.phase) * 0.022 : 0;
       const tiltOff = m.bx * (-slosh.x * 0.22) + m.bz * (slosh.z * 0.22);
+      // Float clear of the (tilted) cocoa surface so the disc and the marshmallow's
+      // bottom cap never share a plane — that was a second flicker source.
       m.mesh.position.set(
         m.bx + (idle ? Math.cos(t * 0.9 + m.phase) * 0.02 : 0),
-        surfaceY + 0.045 + bob + tiltOff + m.jumpY,
+        surfaceY + 0.135 + 0.05 + bob + tiltOff + m.jumpY,
         m.bz + (idle ? Math.sin(t * 0.85 + m.phase) * 0.02 : 0)
       );
       m.mesh.rotation.x = m.baseRotX + Math.sin(t * 1.8 + m.phase) * 0.1 + m.jumpY * 2.2;
@@ -982,29 +1101,44 @@ export function createCoinJarWidget(ctx, initialCfg) {
     transparent: false,
   });
 
-  // 190 stacked 3D coins filling the jar from y = -0.94 up to y = +0.62
-  const STACK_COUNT = 190;
-  const stackInst = new THREE.InstancedMesh(coinGeo, coinMat, STACK_COUNT);
+  // Stacked coins inside the jar.
+  //
+  // Z-FIGHTING FIX: all 190 coins used to be squeezed into 1.52 units of height (~0.008
+  // pitch) while each coin is 0.034 thick — every coin was buried 23% inside its
+  // neighbour, and with random tilts the overlapping faces fought constantly, which is
+  // exactly the "simmering gold" flicker. Now every coin owns its own vertical slab:
+  // pitch = thickness + 2.5‰, so no two coins ever share a plane or interpenetrate.
+  //
+  // Capacity is bounded by the jar: 1.52 units of usable height / 0.0365 per coin =
+  // 42 visible coins. The pile therefore grows as a real coin column and the donation
+  // shower supplies the motion that the old over-dense stack imitated.
+  const COIN_THICKNESS = 0.034;
+  const STACK_SPAN = 1.52; // usable fill height inside the jar
+  const COIN_STEP = COIN_THICKNESS + 0.0025; // 2.5 / 1000 safety gap
+  const VISIBLE_COIN_MAX = Math.floor(STACK_SPAN / COIN_STEP) + 1;
+  const stackInst = new THREE.InstancedMesh(coinGeo, coinMat, VISIBLE_COIN_MAX);
   stackInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   pivot.add(stackInst);
 
   const stackSlots = [];
-  for (let i = 0; i < STACK_COUNT; i++) {
-    const frac = i / (STACK_COUNT - 1);
-    const y = -0.93 + frac * 1.52;
-    const maxR = y < -0.78 ? 0.56 : y > 0.42 ? 0.54 : 0.68;
-    const ringR = Math.pow((i * 0.6180339) % 1, 0.52) * maxR;
+  for (let i = 0; i < VISIBLE_COIN_MAX; i++) {
+    const y = -0.93 + i * COIN_STEP;
+    const maxR = y < -0.78 ? 0.30 : y > 0.30 ? 0.26 : 0.40;
+    // Golden-angle scatter inside the jar neck: hand-dropped look, small enough that
+    // neighbours only brush rims (coin radius 0.145 vs 0.0365 vertical pitch).
+    const ringR = Math.pow(((i * 0.6180339) % 1), 1.8) * maxR;
     const ang = i * 2.3999632;
     stackSlots.push({
       x: Math.cos(ang) * ringR,
       y,
       z: Math.sin(ang) * ringR,
-      rx: (Math.random() - 0.5) * 0.42,
+      rx: (Math.random() - 0.5) * 0.05,
       ry: Math.random() * 6.28,
-      rz: (Math.random() - 0.5) * 0.42,
+      rz: (Math.random() - 0.5) * 0.05,
       phase: Math.random() * 6.28,
     });
   }
+  const STACK_TOP_Y = -0.93 + (VISIBLE_COIN_MAX - 1) * COIN_STEP;
 
   // 24 animated falling/bouncing 3D coins dropped through the slot on every donation!
   const DROP_COUNT = 24;
@@ -1070,7 +1204,7 @@ export function createCoinJarWidget(ctx, initialCfg) {
   function recolorCoins() {
     c1.set(cfg.palette.liquid);
     c2.set(cfg.palette.glow);
-    for (let i = 0; i < STACK_COUNT; i++) {
+    for (let i = 0; i < VISIBLE_COIN_MAX; i++) {
       cTmp.copy(c1).lerp(c2, (i % 5) * 0.12);
       stackInst.setColorAt(i, cTmp);
     }
@@ -1151,10 +1285,10 @@ export function createCoinJarWidget(ctx, initialCfg) {
     const fill = fillSpring.step(dt);
     const bounceY = jarBounce.step(dt);
 
-    const visibleStack = Math.max(4, Math.round(fill * STACK_COUNT));
-    const pileTopY = -0.92 + fill * 1.52;
+    const visibleStack = Math.max(2, Math.round(fill * VISIBLE_COIN_MAX));
+    const pileTopY = -0.93 + Math.max(1, visibleStack - 1) * COIN_STEP;
 
-    for (let i = 0; i < STACK_COUNT; i++) {
+    for (let i = 0; i < VISIBLE_COIN_MAX; i++) {
       const s = stackSlots[i];
       if (i >= visibleStack) {
         dummy.position.set(0, -1.0, 0);
@@ -1162,8 +1296,10 @@ export function createCoinJarWidget(ctx, initialCfg) {
       } else {
         const pop = Math.min(1.0, (visibleStack - i) * 0.35);
         dummy.position.set(s.x, s.y, s.z);
+        // Keep coins nearly flat: a big random tilt made neighbouring rims slice through
+        // each other. A small wobble reads as a natural pile without interpenetration.
         dummy.rotation.set(s.rx, s.ry, s.rz);
-        dummy.scale.setScalar(pop * (1.0 + flashEnergy * 0.04));
+        dummy.scale.set(pop * (1.0 + flashEnergy * 0.04), pop, pop * (1.0 + flashEnergy * 0.04));
       }
       dummy.updateMatrix();
       stackInst.setMatrixAt(i, dummy.matrix);

@@ -1023,6 +1023,10 @@ export function createHourglassWidget(ctx, initialCfg) {
       transparent: false,
     });
     const capMesh = new THREE.Mesh(capGeo, capMat);
+    // Hidden until update() places it: an un-positioned cap sits at the origin, which
+    // would put both cones inside each other for the first rendered frame (Z-fighting
+    // on the very first frame, visible as a flash when the widget mounts).
+    capMesh.visible = false;
     return { mesh, material: mat, capMesh, capMat };
   }
 
@@ -1151,14 +1155,18 @@ export function createHourglassWidget(ctx, initialCfg) {
       if (isPhysUpper) {
         const wy = 0.05 + amt * 0.96;
         const r = Math.max(0.06, sampleInnerRadius(profile, wy) - 0.015);
-        chamber.capMesh.position.y = wy * flipSign;
+        // Z-FIGHTING FIX: both sand caps are centred on the hourglass axis, so when the
+        // funnel and the mound get the same radius their cone surfaces are nested and
+        // fight. The funnel is nudged radially out of the axis and vertically clear of
+        // the pile so the two cones can never be coincident.
+        chamber.capMesh.position.set(0.004, (wy + 0.06) * flipSign, 0.004);
         // Funnel points toward waist (down in world space => flip when flipSign > 0, upright when flipSign < 0)
         chamber.capMesh.rotation.x = flipSign > 0 ? Math.PI : 0;
         chamber.capMesh.scale.set(r, 0.32, r);
       } else {
         const wyBase = -1.11 + amt * 0.88;
         const r = Math.max(0.08, sampleInnerRadius(profile, Math.abs(wyBase)) - 0.015);
-        chamber.capMesh.position.y = (wyBase + 0.09) * flipSign;
+        chamber.capMesh.position.set(-0.004, (wyBase + 0.07) * flipSign, -0.004);
         // Mound peak points upward in world space (upright when flipSign > 0, flipped when flipSign < 0)
         chamber.capMesh.rotation.x = flipSign > 0 ? 0 : Math.PI;
         chamber.capMesh.scale.set(r, 0.45 + amt * 0.55, r);

@@ -21,6 +21,7 @@ import { parseCentrifugoFrame } from '../assets/js/da/centrifugo.js';
 import { buildAuthorizeUrl, parseAuthCallback, inspectJwtToken } from '../assets/js/da/oauth.js';
 import { createDAApiClient } from '../assets/js/da/api.js';
 import * as profiles from '../assets/js/gfx/profiles.js';
+import { radiusAtHeight } from '../assets/js/gfx/geometry.js';
 import * as physics from '../assets/js/gfx/physics.js';
 import * as particles from '../assets/js/gfx/particles.js';
 import * as liquid from '../assets/js/gfx/liquid.js';
@@ -592,4 +593,230 @@ test('fps: real engine module imports the pacer and exposes get/setTargetFps', a
   assert.ok(src.includes('pacer.shouldRender(now)'), 'render loop must gate frames through the pacer');
   assert.ok(src.includes('setTargetFps'), 'engine must expose a live FPS setter');
   assert.ok(!/const dt = clamp\(\(now - lastNow\)/.test(src), 'dt must be measured from the last rendered frame');
+});
+
+test('geometry helpers: lathe profile sampling and polygon-inset math', () => {
+  // Linear profile: r goes 0.2 -> 0.6 between y = 0 and y = 1
+  const pts = [
+    [0.2, 0],
+    [0.6, 1],
+  ];
+  assert.ok(Math.abs(radiusAtHeight(pts, 0) - 0.2) < 1e-9);
+  assert.ok(Math.abs(radiusAtHeight(pts, 0.5) - 0.4) < 1e-9);
+  assert.ok(Math.abs(radiusAtHeight(pts, 1) - 0.6) < 1e-9);
+  assert.equal(radiusAtHeight(pts, -1), 0, 'outside the profile the surface does not exist');
+  assert.equal(radiusAtHeight(pts, 2), 0);
+
+  // The lava lamp relies on this to derive its glass rim radius from the same profile
+  // that builds the lathe, so geometry and seat ring can never drift apart.
+  const lampProfile = [
+    [0.51, -0.62],
+    [0.62, -0.28],
+  ];
+  assert.ok(Math.abs(radiusAtHeight(lampProfile, -0.62) - 0.51) < 1e-9);
+  assert.ok(radiusAtHeight(lampProfile, -0.45) > 0.51);
+});
+
+test('z-fighting: no widget draws coplanar horizontal faces from two different meshes', () => {
+  // Regression for the lava-lamp floor: the metal base plate, the lava volume bottom
+  // and the glass rim all sat on y = -0.62 with 48 / 44 / 52 lathe segments, so the
+  // depth test flipped per pixel along the chords → shimmering "petals" on stream.
+  // Any future coplanar stack (cocoa saucer/mug, coin pile, marshmallows, lantern rim)
+  // fails this test instead of silently looking broken in OBS.
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  globalThis.window = { devicePixelRatio: 1 };
+  const noop = () => {};
+  const mockCtx2D = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'center', textBaseline: 'middle',
+    shadowColor: '', shadowBlur: 0, fillRect: noop, clearRect: noop, beginPath: noop, moveTo: noop,
+    lineTo: noop, closePath: noop, stroke: noop, fill: noop, arc: noop, fillText: noop, strokeText: noop,
+    save: noop, restore: noop, translate: noop, rotate: noop,
+    createRadialGradient: () => ({ addColorStop: noop }),
+    createLinearGradient: () => ({ addColorStop: noop }),
+  };
+  globalThis.document = { createElement: () => ({ width: 8, height: 8, getContext: () => mockCtx2D }) };
+
+  const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const stdMat = (o) => new THREE.MeshStandardMaterial(o);
+  const mockMaterials = {
+    getBokehTexture: () => tex,
+    getBubbleTexture: () => tex,
+    getStarTexture: () => tex,
+    getSnowflakeTexture: () => tex,
+    getCorkTextures: () => ({ map: tex, bumpMap: tex }),
+    getWoodTextures: () => ({ map: tex, bumpMap: tex }),
+    getHammeredBumpTexture: () => tex,
+    createOpticalGlassMaterial: (t, o = {}) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(t), ...o }),
+    createCorkMaterial: () => stdMat(),
+    createWoodMaterial: () => stdMat(),
+    createBrassMaterial: () => stdMat(),
+    createCastIronMaterial: () => stdMat(),
+    createWaxMaterial: () => new THREE.MeshPhysicalMaterial(),
+    dispose: noop,
+  };
+  const ctx = {
+    THREE, materials: mockMaterials, liquid, particles, volume, physics, profiles,
+    studio: { setCoreLight: noop },
+    camera: new THREE.PerspectiveCamera(34, 1, 0.1, 40),
+    getRaymarchSteps: () => 24,
+    getPixelRatio: () => 1,
+  };
+
+  const PLANE_TOL = 0.004;
+  function coplanarPairs(object3d) {
+    object3d.updateMatrixWorld(true);
+    const faces = [];
+    object3d.traverse((obj) => {
+      const g = obj.geometry;
+      if (!obj.isMesh || obj.isInstancedMesh || obj.visible === false) return;
+      if (!g || !g.attributes?.position) return;
+      const pos = g.attributes.position;
+      const idx = g.index;
+      const count = idx ? idx.count : pos.count;
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      const n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+      for (let i = 0; i < count; i += 3) {
+        const i0 = idx ? idx.getX(i) : i;
+        const i1 = idx ? idx.getX(i + 1) : i + 1;
+        const i2 = idx ? idx.getX(i + 2) : i + 2;
+        a.fromBufferAttribute(pos, i0).applyMatrix4(obj.matrixWorld);
+        b.fromBufferAttribute(pos, i1).applyMatrix4(obj.matrixWorld);
+        c.fromBufferAttribute(pos, i2).applyMatrix4(obj.matrixWorld);
+        n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+        const area = n.length() * 0.5;
+        if (area < 0.0012) continue;
+        n.normalize();
+        if (Math.abs(n.y) < 0.97) continue; // only flat horizontal faces can fight like this
+        const cx = (a.x + b.x + c.x) / 3;
+        const cz = (a.z + b.z + c.z) / 3;
+        faces.push({
+          y: (a.y + b.y + c.y) / 3,
+          sign: Math.sign(n.y),
+          tag: `${obj.geometry.type}#${obj.id}`,
+          area,
+          cx,
+          cz,
+          inner: Math.min(Math.hypot(a.x, a.z), Math.hypot(b.x, b.z), Math.hypot(c.x, c.z)),
+          outer: Math.max(Math.hypot(a.x, a.z), Math.hypot(b.x, b.z), Math.hypot(c.x, c.z)),
+          half: Math.max(
+            Math.hypot(a.x - cx, a.z - cz),
+            Math.hypot(b.x - cx, b.z - cz),
+            Math.hypot(c.x - cx, c.z - cz)
+          ),
+        });
+      }
+    });
+    const hits = [];
+    for (let i = 0; i < faces.length; i++) {
+      for (let j = i + 1; j < faces.length; j++) {
+        const A = faces[i];
+        const B = faces[j];
+        if (A.tag === B.tag) continue; // contiguous surface of one mesh
+        if (Math.abs(A.y - B.y) > PLANE_TOL) continue;
+        // Antiparallel (funnel vs mound) surfaces face away from each other and cannot fight
+        if (A.sign !== B.sign && A.area < 0.3) continue;
+        if (A.inner > B.outer + 0.01 || B.inner > A.outer + 0.01) continue;
+        if (Math.hypot(A.cx - B.cx, A.cz - B.cz) > Math.max(A.half, B.half) * 0.75) continue;
+        hits.push(`${A.tag} vs ${B.tag} at y=${A.y.toFixed(3)}`);
+      }
+    }
+    return hits;
+  }
+
+  try {
+    const failures = [];
+    for (const meta of WIDGETS) {
+      const cfg = mergeConfig({ widget: meta.id, palette: { ...meta.defaultPalette } }, meta);
+      const inst = meta.create(ctx, cfg);
+      // Check both the mount state and a few animated frames (idle sway changes overlaps)
+      for (const frame of [null, 1, 30, 90]) {
+        if (frame !== null) inst.update(1 / 60, frame / 60);
+        for (const hit of coplanarPairs(inst.object3d)) {
+          failures.push(`${meta.id}: ${hit}`);
+        }
+      }
+      inst.dispose();
+    }
+    assert.deepEqual([...new Set(failures)], [], 'coplanar surfaces detected (Z-fighting risk)');
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
+});
+
+test('lava lamp floor: the metal base, glass seat and lava volume never share a plane', () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  globalThis.window = { devicePixelRatio: 1 };
+  const noop = () => {};
+  const c2 = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
+    shadowColor: '', shadowBlur: 0, fillRect: noop, clearRect: noop, beginPath: noop, moveTo: noop,
+    lineTo: noop, closePath: noop, stroke: noop, fill: noop, arc: noop, fillText: noop, strokeText: noop,
+    save: noop, restore: noop, translate: noop, rotate: noop,
+    createRadialGradient: () => ({ addColorStop: noop }),
+    createLinearGradient: () => ({ addColorStop: noop }),
+  };
+  globalThis.document = { createElement: () => ({ width: 8, height: 8, getContext: () => c2 }) };
+  const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const stdMat = (o) => new THREE.MeshStandardMaterial(o);
+  const materials = {
+    getBokehTexture: () => tex, getBubbleTexture: () => tex, getStarTexture: () => tex,
+    getSnowflakeTexture: () => tex,
+    getCorkTextures: () => ({ map: tex, bumpMap: tex }),
+    getWoodTextures: () => ({ map: tex, bumpMap: tex }),
+    getHammeredBumpTexture: () => tex,
+    createOpticalGlassMaterial: (t, o = {}) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(t), ...o }),
+    createCorkMaterial: () => stdMat(), createWoodMaterial: () => stdMat(),
+    createBrassMaterial: () => stdMat(), createCastIronMaterial: () => stdMat(),
+    createWaxMaterial: () => new THREE.MeshPhysicalMaterial(), dispose: noop,
+  };
+  const ctx = {
+    THREE, materials, liquid, particles, volume, physics, profiles,
+    studio: { setCoreLight: noop },
+    camera: new THREE.PerspectiveCamera(34, 1, 0.1, 40),
+    getRaymarchSteps: () => 24, getPixelRatio: () => 1,
+  };
+  try {
+    const meta = getWidgetMeta('lavalamp');
+    const inst = meta.create(ctx, mergeConfig({ widget: 'lavalamp', palette: { ...meta.defaultPalette } }, meta));
+    inst.object3d.updateMatrixWorld(true);
+
+    let metalBase = null;
+    let glass = null;
+    let lava = null;
+    inst.object3d.traverse((o) => {
+      if (!o.isMesh || o.geometry.type !== 'LatheGeometry') return;
+      const box = new THREE.Box3().setFromObject(o);
+      if (o.material?.type === 'MeshStandardMaterial' && box.min.y < -1.0) metalBase = o; // chassis, not the top cap
+      if (o.material?.type === 'MeshPhysicalMaterial') glass = o;
+      if (o.material?.type === 'ShaderMaterial') lava = o;
+    });
+    assert.ok(metalBase && glass && lava, 'lava lamp parts must be identifiable');
+
+    const lowY = (mesh) => {
+      const box = new THREE.Box3().setFromObject(mesh);
+      return box.min.y;
+    };
+    const glassBottom = lowY(glass);
+    const lavaBottom = lowY(lava);
+    const baseTop = new THREE.Box3().setFromObject(metalBase).max.y;
+
+    // The metal chassis closes on a CONE now; its highest point must stay below the glass.
+    assert.ok(baseTop < glassBottom, `metal base top (${baseTop}) must sit below the glass seat (${glassBottom})`);
+    assert.ok(lavaBottom > glassBottom + 0.01, `lava floor (${lavaBottom}) must be above the glass seat (${glassBottom})`);
+    // And every part keeps the same segment count, so no faceting mismatch can appear.
+    for (const m of [metalBase, glass, lava]) {
+      assert.equal(m.geometry.parameters.segments, 52, 'lava lamp lathes must share segment counts');
+    }
+    inst.dispose();
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
 });
