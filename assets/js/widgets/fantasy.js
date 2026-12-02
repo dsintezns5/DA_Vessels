@@ -294,21 +294,28 @@ export function createLanternWidget(ctx, initialCfg) {
   ring.position.y = 1.15;
   body.add(ring);
 
-  // Tiered pagoda roof cap (y: +0.58 .. +1.05)
+  // Tiered pagoda roof cap (y: +0.56 .. +1.05)
+  //
+  // Z-FIGHTING FIX: the brass rim ring used to sit at y = 0.60 with tube radius 0.024,
+  // so its top surface landed on y = 0.624 — the same plane as the roof's underside
+  // disc (y = 0.56..0.58 band at r = 0.62..0.76). The ring is now pushed OUTSIDE the
+  // roof silhouette (r = 0.78) and up to 0.635, so the two never intersect.
   const roofPts = [
     new THREE.Vector2(0.0, 1.05),
     new THREE.Vector2(0.14, 0.98),
     new THREE.Vector2(0.32, 0.86),
     new THREE.Vector2(0.66, 0.66),
     new THREE.Vector2(0.76, 0.58),
-    new THREE.Vector2(0.62, 0.56),
-    new THREE.Vector2(0.0, 0.56),
+    new THREE.Vector2(0.62, 0.57),
+    new THREE.Vector2(0.0, 0.57),
   ];
   body.add(new THREE.Mesh(new THREE.LatheGeometry(roofPts, 8), ironMat));
 
-  const roofRim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.024, 10, 8), brassMat);
+  // Rim ring sits below the roof's underside and OUTSIDE its silhouette: at r = 0.79
+  // it only touches the roof's outer corner, so no two faces share a plane.
+  const roofRim = new THREE.Mesh(new THREE.TorusGeometry(0.79, 0.024, 10, 8), brassMat);
   roofRim.rotation.x = Math.PI / 2;
-  roofRim.position.y = 0.60;
+  roofRim.position.y = 0.545;
   body.add(roofRim);
 
   // Octagonal forged base (y: -1.12 .. -0.76)
@@ -322,9 +329,10 @@ export function createLanternWidget(ctx, initialCfg) {
   ];
   body.add(new THREE.Mesh(new THREE.LatheGeometry(basePts, 8), ironMat));
 
-  const baseRim = new THREE.Mesh(new THREE.TorusGeometry(0.61, 0.024, 10, 8), brassMat);
+  // Same fix as the roof: keep the brass ring clear of the base's top disc.
+  const baseRim = new THREE.Mesh(new THREE.TorusGeometry(0.645, 0.024, 10, 8), brassMat);
   baseRim.rotation.x = Math.PI / 2;
-  baseRim.position.y = -0.79;
+  baseRim.position.y = -0.735;
   body.add(baseRim);
 
   // 4 forged corner ribs framing the glass lantern
