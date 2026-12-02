@@ -1031,3 +1031,106 @@ test('glass mouths: potion & honey shells are closed, solid and render front-fac
     else globalThis.document = prevDocument;
   }
 });
+
+test('lathe solids: every closed body of revolution is watertight and lit on the right side', () => {
+  // Regression for the cocoa saucer: its point list stopped at r = 0.86 instead of
+  // returning to the axis. LatheGeometry treats the point list as a 2D CROSS-SECTION,
+  // so an unclosed list is an open sheet: every surviving normal pointed DOWN
+  // (outward = away from the body), and with FrontSide the whole dish top was
+  // back-facing and culled. The plate under the mug was literally not drawn and the
+  // checkerboard showed through it — it looked like a transparent saucer.
+  //
+  // A body of revolution that reads as solid must therefore
+  //   (a) start AND end on the rotation axis (closed section), and
+  //   (b) expose normals facing UP along its top silhouette and DOWN along its bottom,
+  //       otherwise the camera above sees nothing.
+  // Open sheets are still legitimate for glass shells (they are closed elsewhere) and
+  // for the shader-driven inner liquid hulls, so those keep an explicit allow-list.
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  globalThis.window = { devicePixelRatio: 1 };
+  const noop = () => {};
+  const c2proxy = new Proxy({}, {
+    get: (t, k) => (String(k).startsWith('create') ? () => ({ addColorStop: noop }) : noop),
+    set: () => true,
+  });
+  globalThis.document = { createElement: () => ({ width: 8, height: 8, getContext: () => c2proxy }) };
+  const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const stdMat = (o) => new THREE.MeshStandardMaterial(o);
+  const materials = {
+    getBokehTexture: () => tex, getBubbleTexture: () => tex, getStarTexture: () => tex,
+    getSnowflakeTexture: () => tex,
+    getCorkTextures: () => ({ map: tex, bumpMap: tex }),
+    getWoodTextures: () => ({ map: tex, bumpMap: tex }),
+    getHammeredBumpTexture: () => tex,
+    createOpticalGlassMaterial: (o = {}) =>
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(o.color ?? '#ffffff'),
+        transmission: o.transmission ?? 0.94,
+        ior: o.ior ?? 1.5,
+        roughness: o.roughness ?? 0.04,
+        thickness: o.thickness ?? 0.4,
+      }),
+    createCorkMaterial: () => stdMat(), createWoodMaterial: () => stdMat(),
+    createBrassMaterial: () => stdMat(), createCastIronMaterial: () => stdMat(),
+    createWaxMaterial: () => new THREE.MeshPhysicalMaterial(), dispose: noop,
+  };
+  const ctx = {
+    THREE, materials, liquid, particles, volume, physics, profiles,
+    studio: { setCoreLight: noop },
+    camera: new THREE.PerspectiveCamera(34, 1, 0.1, 40),
+    getRaymarchSteps: () => 24, getPixelRatio: () => 1,
+  };
+
+  // Meshes that are intentionally open sheets (glass shells closed by a lip elsewhere,
+  // or raymarched liquid hulls drawn by a ShaderMaterial).
+  const openSheetOk = (obj) => obj.material?.isShaderMaterial === true || obj.material?.transmission > 0.5;
+
+  try {
+    const failures = [];
+    let checked = 0;
+    for (const meta of WIDGETS) {
+      const inst = meta.create(ctx, mergeConfig({ widget: meta.id, palette: { ...meta.defaultPalette } }, meta));
+      for (let f = 0; f < 4; f++) inst.update(1 / 60, f / 60);
+      inst.object3d.updateMatrixWorld(true);
+      inst.object3d.traverse((obj) => {
+        if (!obj.isMesh || obj.geometry.type !== 'LatheGeometry') return;
+        if (openSheetOk(obj)) return;
+        const pts = obj.geometry.parameters.points;
+        const r0 = pts[0].x;
+        const rN = pts[pts.length - 1].x;
+        if (r0 > 0.02 || rN > 0.02) {
+          failures.push(
+            `${meta.id}: ${obj.geometry.type} section is open (starts r=${r0.toFixed(3)}, ends r=${rN.toFixed(3)}) — its upward faces will be culled`
+          );
+          return;
+        }
+        // Closed section: the top of the body must be front-facing from above.
+        checked++;
+        const pos = obj.geometry.attributes.position;
+        const nor = obj.geometry.attributes.normal;
+        const v = new THREE.Vector3();
+        const n = new THREE.Vector3();
+        let up = 0;
+        let down = 0;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i);
+          n.fromBufferAttribute(nor, i);
+          if (Math.hypot(v.x, v.z) < 0.02) continue;
+          if (n.y > 0.35) up++;
+          else if (n.y < -0.35) down++;
+        }
+        if (up === 0) failures.push(`${meta.id}: closed lathe has no upward-facing surface`);
+        if (down === 0) failures.push(`${meta.id}: closed lathe has no downward-facing surface`);
+      });
+      inst.dispose();
+    }
+    assert.deepEqual([...new Set(failures)], [], 'open/inverted lathe sections detected');
+    assert.ok(checked > 10, `expected to inspect the closed lathes of every widget, got ${checked}`);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
+});
