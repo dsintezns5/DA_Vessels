@@ -647,7 +647,15 @@ test('z-fighting: no widget draws coplanar horizontal faces from two different m
     getCorkTextures: () => ({ map: tex, bumpMap: tex }),
     getWoodTextures: () => ({ map: tex, bumpMap: tex }),
     getHammeredBumpTexture: () => tex,
-    createOpticalGlassMaterial: (t, o = {}) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(t), ...o }),
+    // Mirrors the REAL signature: a single options object (see gfx/materials.js).
+    createOpticalGlassMaterial: (o = {}) =>
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(o.color ?? '#ffffff'),
+        transmission: o.transmission ?? 0.94,
+        ior: o.ior ?? 1.5,
+        roughness: o.roughness ?? 0.04,
+        thickness: o.thickness ?? 0.4,
+      }),
     createCorkMaterial: () => stdMat(),
     createWoodMaterial: () => stdMat(),
     createBrassMaterial: () => stdMat(),
@@ -769,7 +777,15 @@ test('lava lamp floor: the metal base, glass seat and lava volume never share a 
     getCorkTextures: () => ({ map: tex, bumpMap: tex }),
     getWoodTextures: () => ({ map: tex, bumpMap: tex }),
     getHammeredBumpTexture: () => tex,
-    createOpticalGlassMaterial: (t, o = {}) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(t), ...o }),
+    // Mirrors the REAL signature: a single options object (see gfx/materials.js).
+    createOpticalGlassMaterial: (o = {}) =>
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(o.color ?? '#ffffff'),
+        transmission: o.transmission ?? 0.94,
+        ior: o.ior ?? 1.5,
+        roughness: o.roughness ?? 0.04,
+        thickness: o.thickness ?? 0.4,
+      }),
     createCorkMaterial: () => stdMat(), createWoodMaterial: () => stdMat(),
     createBrassMaterial: () => stdMat(), createCastIronMaterial: () => stdMat(),
     createWaxMaterial: () => new THREE.MeshPhysicalMaterial(), dispose: noop,
@@ -813,6 +829,201 @@ test('lava lamp floor: the metal base, glass seat and lava volume never share a 
       assert.equal(m.geometry.parameters.segments, 52, 'lava lamp lathes must share segment counts');
     }
     inst.dispose();
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
+});
+
+test('glass mouths: potion & honey are closed double-walled vessels (no culled open ring)', async () => {
+  // Regression for the "torn glass" seen around the cork / honey dipper when looking at
+  // the vessel from above. The root cause was NOT flipped normals: the neck was a
+  // zero-thickness lathe with an OPEN top and glass is FronmSide, so from above the far
+  // half of the lip was back-facing and culled, while getVolumeTransmissionRay()
+  // refracted along an outward-up normal and LEFT the bottle instead of entering it.
+  const { buildLathePoints: buildPts } = await import('../assets/js/gfx/profiles.js');
+
+  const inspect = (pts, mouthY) => {
+    const ys = pts.map((p) => p.y);
+    const yTop = Math.max(...ys);
+    // Wall thickness at the mouth plane: the widest and the narrowest radius of the
+    // section that the camera sees as the lip ring when it looks down the neck.
+    const ring = pts.filter((p) => Math.abs(p.y - mouthY) < 1e-4 && p.x > 0.02);
+    const below = pts.filter((p) => p.y < yTop - 2e-3 && p.x > 0.05);
+    return {
+      lipSpread: ring.length ? Math.max(...ring.map((p) => p.x)) - Math.min(...ring.map((p) => p.x)) : 0,
+      innerSkin: below.length,
+      closesOnAxis: pts[pts.length - 1].x < 0.02,
+      maxY: yTop,
+    };
+  };
+
+  // The old, rot-prone construction must stay reproducible so this test keeps proving
+  // the difference rather than just re-asserting the current numbers.
+  const legacy = inspect(buildPts(THREE, profiles.VESSEL_PROFILES.potion, { segments: 80, closeBottom: true }), profiles.VESSEL_PROFILES.potion.yMax);
+  assert.equal(legacy.lipSpread, 0, 'a plain lathe neck has a zero-width lip (a raw open edge)');
+
+  for (const [id, inset] of [['potion', 0.032], ['honey', 0.038]]) {
+    const prof = profiles.VESSEL_PROFILES[id];
+    const pts = buildPts(THREE, prof, { segments: 80, closeBottom: true, rim: { inset } });
+    const r = inspect(pts, prof.yMax);
+
+    // 1. A real lip the camera can see from above, with the wall's thickness.
+    assert.ok(r.lipSpread > inset * 0.8, `${id}: lip is only ${r.lipSpread.toFixed(4)} wide`);
+
+    // 2. A real inner skin, running from the mouth all the way down the vessel.
+    const innerYs = pts.filter((p) => p.y < r.maxY - 2e-3 && p.x > 0.05).map((p) => p.y);
+    assert.ok(Math.min(...innerYs) < prof.yMin + 0.12, `${id}: inner wall stops at y=${Math.min(...innerYs)}`);
+
+    // 3. The wall is watertight: closed on the axis at the base, and the lip closes it at
+    //    the top, so there is no open edge for FrontSide culling to tear open.
+    assert.ok(r.closesOnAxis, `${id}: glass wall is not closed on the axis`);
+
+    // 4. The inner skin must stay INSIDE the outer profile at every height, and never
+    //    poke out — that would be a second, inverted skin inside the glass.
+    for (const p of pts) {
+      if (p.x < 0.02) continue;
+      const outer = prof.radiusAt(Math.min(Math.max(p.y, prof.yMin), prof.yMax));
+      assert.ok(p.x <= outer + 1e-6, `${id}: surface escapes the profile at y=${p.y.toFixed(3)} (r=${p.x.toFixed(3)} > ${outer.toFixed(3)})`);
+    }
+
+    // 5. No horizontal disc may sit anywhere above the base: an earlier version closed the
+    //    neck with a flat floor, which cut through the honey dipper shaft and landed exactly
+    //    on the cork's bottom cap (a coplanar-surface artefact, the same class as the
+    //    lava-lamp shimmer). Only the base may span from the axis out to the wall.
+    const levels = new Map();
+    for (const p of pts) {
+      const k = p.y.toFixed(4);
+      const cur = levels.get(k) || { axis: false, wide: false };
+      if (p.x < 0.02) cur.axis = true;
+      if (p.x > 0.05) cur.wide = true;
+      levels.set(k, cur);
+    }
+    for (const [y, lvl] of levels) {
+      if (lvl.axis && lvl.wide) {
+        assert.ok(Number(y) < prof.yMin + 0.03, `${id}: a flat disc sits inside the vessel at y=${y}`);
+      }
+    }
+  }
+});
+
+test('glass mouths: potion & honey shells are closed, solid and render front-facing', async () => {
+  // Verified on the real widget: the glass shell must be a watertight 2-manifold whose
+  // mouth is a visible lip, not a hole the camera can look through.
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  globalThis.window = { devicePixelRatio: 1 };
+  const noop = () => {};
+  const c2 = {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
+    shadowColor: '', shadowBlur: 0, fillRect: noop, clearRect: noop, beginPath: noop, moveTo: noop,
+    lineTo: noop, closePath: noop, stroke: noop, fill: noop, arc: noop, fillText: noop, strokeText: noop,
+    save: noop, restore: noop, translate: noop, rotate: noop,
+    createRadialGradient: () => ({ addColorStop: noop }),
+    createLinearGradient: () => ({ addColorStop: noop }),
+  };
+  globalThis.document = { createElement: () => ({ width: 8, height: 8, getContext: () => c2 }) };
+  const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  const stdMat = (o) => new THREE.MeshStandardMaterial(o);
+  const materials = {
+    getBokehTexture: () => tex, getBubbleTexture: () => tex, getStarTexture: () => tex,
+    getSnowflakeTexture: () => tex,
+    getCorkTextures: () => ({ map: tex, bumpMap: tex }),
+    getWoodTextures: () => ({ map: tex, bumpMap: tex }),
+    getHammeredBumpTexture: () => tex,
+    // Mirrors the REAL signature: a single options object (see gfx/materials.js).
+    createOpticalGlassMaterial: (o = {}) =>
+      new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(o.color ?? '#ffffff'),
+        transmission: o.transmission ?? 0.94,
+        ior: o.ior ?? 1.5,
+        roughness: o.roughness ?? 0.04,
+        thickness: o.thickness ?? 0.4,
+      }),
+    createCorkMaterial: () => stdMat(), createWoodMaterial: () => stdMat(),
+    createBrassMaterial: () => stdMat(), createCastIronMaterial: () => stdMat(),
+    createWaxMaterial: () => new THREE.MeshPhysicalMaterial(), dispose: noop,
+  };
+  const ctx = {
+    THREE, materials, liquid, particles, volume, physics, profiles,
+    studio: { setCoreLight: noop },
+    camera: new THREE.PerspectiveCamera(34, 1, 0.1, 40),
+    getRaymarchSteps: () => 24, getPixelRatio: () => 1,
+  };
+  try {
+    for (const id of ['potion', 'honey']) {
+      const meta = getWidgetMeta(id);
+      const inst = meta.create(ctx, mergeConfig({ widget: id, palette: { ...meta.defaultPalette } }, meta));
+      inst.update(1 / 60, 0.5);
+      inst.object3d.updateMatrixWorld(true);
+      const shells = [];
+      inst.object3d.traverse((o) => {
+        if (o.isMesh && o.material?.transmission > 0.8 && o.geometry.type === 'LatheGeometry') shells.push(o);
+      });
+      assert.equal(shells.length, 1, `${id}: expected exactly one glass shell`);
+      const shell = shells[0];
+      assert.equal(shell.material.side, THREE.FrontSide, `${id}: a closed solid needs no DoubleSide`);
+
+      const pos = shell.geometry.attributes.position;
+      const v = new THREE.Vector3();
+      let maxY = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(shell.matrixWorld);
+        maxY = Math.max(maxY, v.y);
+      }
+      // The mouth section (crown of the rolled lip + both skins just below it) must be a
+      // ring with real wall thickness, not a single radius.
+      const lipRadii = [];
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(shell.matrixWorld);
+        const r = Math.hypot(v.x, v.z);
+        if (v.y > maxY - 0.035 && r > 0.02) lipRadii.push(r);
+      }
+      const spread = Math.max(...lipRadii) - Math.min(...lipRadii);
+      assert.ok(spread > 0.01, `${id}: mouth lip has no width (spread ${spread.toFixed(4)})`);
+
+      // Sanity: the shell must be watertight — every edge shared by exactly two faces —
+      // apart from the intentional 0.5 mm axis pinholes that LatheGeometry always leaves
+      // where the profile touches the rotation axis.
+      const idx = shell.geometry.index;
+      assert.ok(idx, `${id}: expected an indexed lathe geometry`);
+      // Weld positions first: the lathe seam duplicates vertices that coincide to ~1e-7.
+      const weld = new Map();
+      const cid = new Int32Array(pos.count);
+      const radiusOf = new Float32Array(pos.count);
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        // Local space: the widget scales its pivots, so a world-space radius is misleading
+        // when deciding whether an edge belongs to the 0.5 mm axis pinhole.
+        radiusOf[i] = Math.hypot(v.x, v.z);
+        const k = `${Math.round(v.x * 1e5)}_${Math.round(v.y * 1e5)}_${Math.round(v.z * 1e5)}`;
+        if (!weld.has(k)) weld.set(k, i);
+        cid[i] = weld.get(k);
+      }
+      const edgeCount = new Map();
+      for (let f = 0; f < idx.count; f += 3) {
+        const tri = [cid[idx.getX(f)], cid[idx.getX(f + 1)], cid[idx.getX(f + 2)]];
+        for (let e = 0; e < 3; e++) {
+          const a = tri[e];
+          const b = tri[(e + 1) % 3];
+          if (a === b) continue;
+          const k = a < b ? `${a}|${b}` : `${b}|${a}`;
+          const rec = edgeCount.get(k);
+          if (rec) rec.n += 1;
+          else edgeCount.set(k, { n: 1, a, b });
+        }
+      }
+      let openEdges = 0;
+      for (const rec of edgeCount.values()) {
+        if (rec.n === 2) continue;
+        if (Math.max(radiusOf[rec.a], radiusOf[rec.b]) < 0.005) continue; // axis pinholes
+        openEdges += 1;
+      }
+      assert.equal(openEdges, 0, `${id}: glass shell has ${openEdges} open edges away from the axis`);
+      inst.dispose();
+    }
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;
