@@ -1269,6 +1269,12 @@ export function createSnowglobeWidget(ctx, initialCfg) {
   const woodMat = materials.createWoodMaterial('#5c3822', 0.44);
   const brassMat = materials.createBrassMaterial(cfg.palette.accent, 0.24);
 
+  // Closed cross-section: the old list stopped at r = 0.62 instead of returning to
+  // the axis, so the pedestal was an open cup whose surviving normals all pointed
+  // outward-down. The snow globe sphere (r = 0.52) left a visible hole where the
+  // camera looked down into the pedestal, and the top collar was culled entirely.
+  // The section now walks the bottom in, up the waist, and back across the top of
+  // the plinth to the axis, so the upper face is front-facing from above.
   const basePts = [
     new THREE.Vector2(0.001, -1.16),
     new THREE.Vector2(0.84, -1.16),
@@ -1277,6 +1283,17 @@ export function createSnowglobeWidget(ctx, initialCfg) {
     new THREE.Vector2(0.68, -0.68),
     new THREE.Vector2(0.72, -0.54),
     new THREE.Vector2(0.62, -0.46),
+    // Top: a dished SOCKET that follows the underside of the glass dome instead of a
+    // flat plateau. The dome (cy = 0.26, R = 0.86) opens at y = -0.52 with r = 0.362,
+    // so a flat top at -0.435 would have been pierced by the sphere from r = 0.30
+    // outward. This profile stays BELOW the sphere at every radius (max gap 0.02) and
+    // its floor at -0.530 sits under the dome's open bottom, so the hole at the base
+    // of the globe is covered by the plinth rather than showing background through it.
+    new THREE.Vector2(0.47, -0.475),
+    new THREE.Vector2(0.44, -0.500),
+    new THREE.Vector2(0.40, -0.517),
+    new THREE.Vector2(0.34, -0.530),
+    new THREE.Vector2(0.0, -0.530),
   ];
   const pedestal = new THREE.Mesh(new THREE.LatheGeometry(basePts, 48), woodMat);
   globePivot.add(pedestal);

@@ -17,14 +17,19 @@ export function createCauldronWidget(ctx, initialCfg) {
   const potPivot = new THREE.Group();
   root.add(potPivot);
 
-  // Cast-iron cauldron outer body
+  // Cast-iron cauldron outer body.
+  // `rim` turns the open, zero-thickness lathe into a closed solid: the mouth rolls
+  // over into a real lip and comes back down as an inner wall. Without it the profile
+  // ended on a raw ring at r ≈ 1.03 with no top face and no inside, so from the
+  // default camera the far half of the rim was back-facing and culled (a torn edge
+  // along the mouth) and the light "handle rings" were drawn on top of a hole.
   const outerPts = buildLathePoints(THREE, profile, {
     yMin: profile.yMin,
     yMax: profile.yMax,
     wallOffset: 0,
     segments: 56,
     closeBottom: true,
-    closeTop: false,
+    rim: { inset: profile.wall },
   });
   const ironMat = materials.createCastIronMaterial('#232630');
   const potMesh = new THREE.Mesh(new THREE.LatheGeometry(outerPts, 56), ironMat);

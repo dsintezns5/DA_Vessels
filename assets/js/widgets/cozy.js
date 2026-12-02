@@ -449,17 +449,42 @@ export function createCocoaWidget(ctx, initialCfg) {
   // Z-FIGHTING FIX: the saucer's foot and the mug's underside used to share the
   // exact plane y = -0.84 within the same radius range (both lathes, 52 segments),
   // so the mug's dark underside crawled over the white cup. The saucer now has a
-  // wide ledge at -0.92 (outside the mug wall at 0.62) and a dished centre far
-  // below the mug foot, so no two discs ever share a plane or a radius.
+  // wide ledge and a dished centre far below the mug foot, so no two discs ever
+  // share a plane or a radius.
+  //
+  // TRANSPARENT-SAUCER FIX: the old profile stopped at r = 0.86 instead of coming
+  // back to the axis. A LatheGeometry point list is a 2D cross-section that must
+  // close on itself: the last open segment bound an *open* sheet whose surviving
+  // normals all pointed DOWN (outward = away from the body), so with the default
+  // FrontSide every upward-facing surface of the dish was back-facing and culled.
+  // From the camera above, the whole "plate" under the mug was therefore literally
+  // not drawn and the checkerboard background showed through it. The profile now
+  // walks the bottom in, climbs the rim, and returns along the dished TOP surface
+  // to the axis, so the saucer is a closed solid: the top is front-facing from
+  // above, the bottom from below, and no transparency is involved anywhere
+  // (ceramicMat stays opaque, FrontSide, opacity 1).
   const saucerPts = [
+    // underside, from the axis outwards (normals face DOWN)
     new THREE.Vector2(0.0, -0.97),
     new THREE.Vector2(0.30, -0.97),
     new THREE.Vector2(0.74, -0.91),
     new THREE.Vector2(0.80, -0.87),
-    new THREE.Vector2(1.06, -0.84),
-    new THREE.Vector2(1.08, -0.79),
-    new THREE.Vector2(1.02, -0.81),
-    new THREE.Vector2(0.86, -0.87),
+    new THREE.Vector2(1.02, -0.845),
+    // rounded outer rim, bottom -> widest -> top
+    new THREE.Vector2(1.08, -0.825),
+    new THREE.Vector2(1.00, -0.795),
+    // dished top surface, rim inwards (normals face UP). Heights are tuned to the
+    // mug's real underside: the flat foot disc reaches r = 0.62 at y = -0.87 and then
+    // flares up and out to r = 0.78 at y = -0.62, so the saucer top has to stay BELOW
+    // -0.87 until r = 0.62 and only then rise, otherwise the mug wall pokes through it.
+    new THREE.Vector2(0.90, -0.800),
+    new THREE.Vector2(0.74, -0.845),
+    new THREE.Vector2(0.64, -0.878),
+    new THREE.Vector2(0.50, -0.890),
+    new THREE.Vector2(0.32, -0.898),
+    // centre well, kept 0.026 below the mug foot plane (-0.87) so the two never
+    // share a plane even though they overlap in radius
+    new THREE.Vector2(0.0, -0.896),
   ];
   pivot.add(new THREE.Mesh(new THREE.LatheGeometry(saucerPts, 56), ceramicMat));
 
