@@ -166,6 +166,22 @@ export const VESSEL_PROFILES = {
 
 /**
  * Generates an array of THREE.Vector2 lathe points for outer glass or inner liquid volume.
+ *
+ * `rim` turns a zero-thickness open mouth into real glass: the profile rolls over the lip
+ * and comes back DOWN the inside of the neck, then closes. Why it matters:
+ *   • A single-surface lathe has no top face and no wall — from the default top-down
+ *     camera you look straight into a hole whose only geometry is one thin ring. Three.js
+ *     draws it single-sided (`side: FrontSide`), so from above the far side of the lip is
+ *     back-facing and disappears, and `getVolumeTransmissionRay()` refracts along a
+ *     normal that points outward-up → the transmitted ray leaves the bottle instead of
+ *     entering it. Visually: torn / crinkled / "double" glass edges around the cork and
+ *     around the honey dipper.
+ *   • With a real double wall the camera always hits a front-facing outer surface, the
+ *     refraction starts inside the neck, and objects inserted into the mouth (cork,
+ *     dipper) are clipped by an actual wall instead of floating in a hole.
+ *
+ * `rim = { depth, inset }`: how far the inner wall runs down the neck and how much
+ * smaller than the outer radius it is (defaults: 0.06 and generous 0.9× the wall).
  */
 export function buildLathePoints(THREE, profile, {
   yMin = profile.yMin,
@@ -174,6 +190,7 @@ export function buildLathePoints(THREE, profile, {
   segments = 72,
   closeBottom = true,
   closeTop = false,
+  rim = null,
 } = {}) {
   const pts = [];
   if (closeBottom) {
@@ -186,11 +203,57 @@ export function buildLathePoints(THREE, profile, {
     const r = Math.max(0.004, rawR);
     pts.push(new THREE.Vector2(r, y));
   }
+
+  if (rim) {
+    // ── Real glass wall ────────────────────────────────────────────────────────────
+    // Without `rim` the vessel is a single-sided lathe surface with an OPEN top ring:
+    // no lip, no wall, no inner surface. From the default camera the far side of the
+    // neck is back-facing and gets culled, which is the torn crescent seen around the
+    // cork / dipper; the transmission ray also escapes along an outward-up normal.
+    //
+    // A real vessel is a closed 2-manifold: outer skin → rounded lip → inner skin →
+    // bottom. The concavity then OPENS at the mouth (like a bowl), so the cork and the
+    // dipper pass through a real opening bounded by a real lip, and every surface the
+    // camera can see is wound front-facing — nothing has to be culled or double-sided.
+    //
+    // The inner skin is a true offset of the outer profile (`radiusAt(y) - inset` at
+    // every height) and runs all the way down to the base, so there is no floor disc
+    // inside the neck: a flat closure there would cut through the dipper shaft and sit
+    // exactly on the cork's bottom cap (a coplanar-surface artefact).
+    const inset = Math.max(0.004, rim.inset ?? 0.03);
+    const yTop = yMax;
+    const outerTop = Math.max(0.008, profile.radiusAt(yTop) - wallOffset);
+    const lipR = Math.min(inset * 0.5, Math.max(0.004, rim.lipRadius ?? inset * 0.5));
+    const lipSegs = Math.max(3, rim.lipSegments ?? 6);
+
+    // 1. Rounded lip: half-round that starts at the outer wall and ends exactly at the
+    //    inner wall, both at the mouth plane, so the two skins join without a seam.
+    const cx = outerTop - lipR;
+    for (let i = 1; i <= lipSegs; i++) {
+      const a = (i / lipSegs) * Math.PI;
+      pts.push(new THREE.Vector2(Math.max(0.004, cx + Math.cos(a) * lipR), yTop + Math.sin(a) * lipR));
+    }
+
+    // 2. Inner skin: offset of the outer profile, walked back down to the base.
+    const innerBottom = Math.max(profile.yMin + 0.012, rim.innerBottom ?? profile.yMin + 0.02);
+    const innerSegs = Math.max(8, rim.innerSegments ?? 24);
+    for (let i = 1; i <= innerSegs; i++) {
+      const y = yTop - ((yTop - innerBottom) * i) / innerSegs;
+      const outer = Math.max(0.008, profile.radiusAt(y) - wallOffset);
+      pts.push(new THREE.Vector2(Math.max(0.004, outer - inset), y));
+    }
+
+    // 3. Close the wall on the axis so the glass is a watertight solid.
+    pts.push(new THREE.Vector2(0.0005, innerBottom));
+    return pts;
+  }
+
   if (closeTop) {
     pts.push(new THREE.Vector2(0.0005, yMax));
   }
   return pts;
 }
+
 
 /**
  * Generates a 64-entry Float32Array LUT of inner radius `r_inner(y)` over `[liquidYMin, liquidYMax]`

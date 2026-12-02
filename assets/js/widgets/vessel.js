@@ -24,6 +24,12 @@ function buildGlassVesselMesh(THREE, materials, profile, cfg, opts = {}) {
     segments: opts.segments || 80,
     closeBottom: opts.closeBottom ?? true,
     closeTop: opts.closeTop ?? false,
+    // `rim` rolls the mouth over into a real inner wall. Without it the vessel is a
+    // zero-thickness lathe with an OPEN hole at the top: from the default slightly
+    // top-down camera the far half of the lip is back-facing and vanishes, and the
+    // transmission ray leaves the bottle instead of entering it — that is the
+    // torn/crinkled glass seen around the cork and around the honey dipper.
+    rim: opts.rim ?? null,
   });
   const geo = new THREE.LatheGeometry(pts, opts.radialSegs || 64);
   const mat = materials.createOpticalGlassMaterial({
@@ -38,6 +44,9 @@ function buildGlassVesselMesh(THREE, materials, profile, cfg, opts = {}) {
     fresnelAlpha: opts.fresnelAlpha ?? 0.65,
     baseAlpha: opts.baseAlpha ?? 0.14,
   });
+  // A rimmed vessel is a closed solid (outer skin + lip + inner skin), so plain
+  // FrontSide is correct — and it is what we want: DoubleSide would make the whole
+  // outer glass render its inside too, doubling the transmission lookups.
   const mesh = new THREE.Mesh(geo, mat);
   mesh.renderOrder = 3;
   return { mesh, material: mat, geometry: geo };
@@ -187,6 +196,10 @@ export function createPotionWidget(ctx, initialCfg) {
     thickness: 0.42,
     iridescence: 0.32,
     dispersion: 0.28,
+    // Real glass mouth: outer skin → rounded lip → inner skin, so the cork sits in
+    // a visible walled neck instead of standing in a culled hole. `inset` is the
+    // wall thickness: 3.2 mm, matching VESSEL_PROFILES.potion.wall.
+    rim: { inset: 0.032 },
   });
   bodyPivot.add(glass.mesh);
 
@@ -673,6 +686,8 @@ export function createHoneyWidget(ctx, initialCfg) {
     roughness: 0.045,
     iridescence: 0.16,
     dispersion: 0.15,
+    // Wide jam-jar mouth: rolled lip + inner wall so the dipper passes BEHIND glass.
+    rim: { inset: 0.038 },
   });
   jarPivot.add(glass.mesh);
 
@@ -685,13 +700,17 @@ export function createHoneyWidget(ctx, initialCfg) {
 
   // Handcrafted wooden honey dipper resting diagonally in the mouth
   const dipperGroup = new THREE.Group();
-  dipperGroup.position.set(0.24, 0.92, 0.04);
-  dipperGroup.rotation.z = -0.44;
-  dipperGroup.rotation.x = 0.12;
+  // The handle used to be tilted -0.44 rad from a pivot inside the mouth, so it sliced
+  // through the glass wall on its way out (two coincident transparent surfaces that
+  // fight and read as broken glass from above). It now stands much more upright and
+  // starts closer to the axis, so it leaves the jar through the open mouth.
+  dipperGroup.position.set(0.10, 0.92, 0.02);
+  dipperGroup.rotation.z = -0.30;
+  dipperGroup.rotation.x = 0.10;
 
   const woodMat = materials.createWoodMaterial('#c68a4c', 0.46);
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.046, 1.42, 18), woodMat);
-  handle.position.y = 0.32;
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.046, 1.30, 18), woodMat);
+  handle.position.y = 0.30;
   dipperGroup.add(handle);
 
   // Classic grooved wooden dipper barrel head
