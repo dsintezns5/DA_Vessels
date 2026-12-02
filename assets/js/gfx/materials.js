@@ -15,6 +15,8 @@ function hash2(x, y) {
   return s - Math.floor(s);
 }
 
+let glassMaterialSeq = 0;
+
 export function createMaterialLibrary(THREE) {
   const cache = new Map();
 
@@ -252,7 +254,21 @@ export function createMaterialLibrary(THREE) {
    * - Custom onBeforeCompile Fresnel + specular alpha floor so empty glass regions show
    *   gorgeous luminous rim reflections and glossy studio highlights over transparent OBS scenes!
    */
-  function createOpticalGlassMaterial({
+  // Accepts a single options object: `{ color, transmission, ... }`.
+  // Also tolerates the legacy `(colorHex, options)` shape that used to slip into widget
+  // code — with the object-only signature that call silently dropped every option
+  // (the hex landed in `color`, the options object was ignored), so glass looked
+  // identical no matter what the widget asked for. Better to support both than to let
+  // the next widget repeat the mistake.
+  function createOpticalGlassMaterial(optsOrColor = {}, maybeOpts = null) {
+    const options =
+      typeof optsOrColor === 'string'
+        ? { color: optsOrColor, ...(maybeOpts || {}) }
+        : optsOrColor || {};
+    return buildOpticalGlassMaterial(options);
+  }
+
+  function buildOpticalGlassMaterial({
     color = '#e6f5ff',
     attenuationColor = '#ffffff',
     attenuationDistance = 2.8,
@@ -319,7 +335,12 @@ export function createMaterialLibrary(THREE) {
         `
       );
     };
-    mat.customProgramCacheKey = () => 'da-optical-glass-v1';
+    // The cache key must be unique per created material: the shader body is identical for
+    // every glass, but the uniform OBJECTS are per instance (each material owns its own
+    // uFresnelAlpha / uBaseAlpha values). Three.js keys programs by this string, so a
+    // single shared key makes material #2 silently reuse material #1's program while its
+    // own uniforms are never uploaded — glass would all take the first widget's alpha.
+    mat.customProgramCacheKey = () => `da-optical-glass-v1:${++glassMaterialSeq}`;
     return mat;
   }
 

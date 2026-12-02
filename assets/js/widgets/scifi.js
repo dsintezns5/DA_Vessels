@@ -135,7 +135,8 @@ export function createPlasmaWidget(ctx, initialCfg) {
   }
 
   // Optical glass outer dome
-  const glassMat = materials.createOpticalGlassMaterial(cfg.palette.glass, {
+  const glassMat = materials.createOpticalGlassMaterial({
+    color: cfg.palette.glass,
     transmission: 0.94,
     ior: 1.48,
     thickness: 0.32,
@@ -736,7 +737,8 @@ export function createReactorWidget(ctx, initialCfg) {
   pivot.add(cellInst);
 
   // Outer optical glass containment tube
-  const glassMat = materials.createOpticalGlassMaterial(cfg.palette.glass, {
+  const glassMat = materials.createOpticalGlassMaterial({
+    color: cfg.palette.glass,
     transmission: 0.92,
     ior: 1.49,
     thickness: 0.26,

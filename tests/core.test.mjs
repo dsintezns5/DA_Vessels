@@ -313,8 +313,8 @@ test('api: uses X-DA-Token immediately for built-in relay and falls back on stri
   }
 });
 
-test('widgets registry: all 21 widgets have unique ids/icons, valid categories, palettes, schemas, and codec round-trip', async () => {
-  assert.equal(WIDGETS.length, 21);
+test('widgets registry: all 24 widgets have unique ids/icons, valid categories, palettes, schemas, and codec round-trip', async () => {
+  assert.equal(WIDGETS.length, 24);
   const validCats = new Set(WIDGET_CATEGORIES.map((c) => c.id).filter((id) => id !== 'all'));
   const seenIds = new Set();
   const seenIcons = new Set();
@@ -347,7 +347,7 @@ test('widgets registry: all 21 widgets have unique ids/icons, valid categories, 
   }
 });
 
-test('widgets headless Three.js smoke test: all 21 widgets mount, update, handle donations, and dispose cleanly', () => {
+test('widgets headless Three.js smoke test: all 24 widgets mount, update, handle donations, and dispose cleanly', () => {
   const prevWindow = globalThis.window;
   const prevDocument = globalThis.document;
   globalThis.window = { devicePixelRatio: 1 };
@@ -593,6 +593,69 @@ test('fps: real engine module imports the pacer and exposes get/setTargetFps', a
   assert.ok(src.includes('pacer.shouldRender(now)'), 'render loop must gate frames through the pacer');
   assert.ok(src.includes('setTargetFps'), 'engine must expose a live FPS setter');
   assert.ok(!/const dt = clamp\(\(now - lastNow\)/.test(src), 'dt must be measured from the last rendered frame');
+});
+
+test('material library: glass factory honours both call shapes and keys programs per material', async () => {
+  // Two bugs this locks down, both of which made widgets look "flat but not broken":
+  //
+  // 1. Calling createOpticalGlassMaterial(colorHex, opts) against the object-only
+  //    signature silently dropped EVERY option: the hex landed in `color` and the
+  //    options object went in the bin, so `transmission: 0.90` and friends were
+  //    ignored. That call shape was live in cozy.js / fantasy.js / scifi.js.
+  // 2. customProgramCacheKey returned one constant for all glass materials. Three.js
+  //    caches programs by that string, so the second glass of a scene reused the first
+  //    one's compiled program and its own uniforms were never uploaded.
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  globalThis.window = { devicePixelRatio: 1 };
+  const noop = () => {};
+  const c2 = new Proxy({}, {
+    get: (t, k) => (String(k).startsWith('create') ? () => ({ addColorStop: noop }) : noop),
+    set: () => true,
+  });
+  globalThis.document = { createElement: () => ({ width: 8, height: 8, getContext: () => c2 }) };
+  try {
+    const { createMaterialLibrary } = await import('../assets/js/gfx/materials.js');
+    const lib = createMaterialLibrary(THREE);
+
+    const byObject = lib.createOpticalGlassMaterial({ color: '#ff0000', transmission: 0.9, ior: 1.6 });
+    const byPair = lib.createOpticalGlassMaterial('#ff0000', { transmission: 0.9, ior: 1.6 });
+    const bare = lib.createOpticalGlassMaterial('#00ff00');
+
+    for (const [label, mat] of [['object', byObject], ['(color, opts)', byPair]]) {
+      assert.equal(mat.color.getHexString(), 'ff0000', `${label}: colour argument ignored`);
+      assert.equal(mat.transmission, 0.9, `${label}: transmission option ignored`);
+      assert.equal(mat.ior, 1.6, `${label}: ior option ignored`);
+    }
+    assert.equal(bare.color.getHexString(), '00ff00');
+    assert.equal(bare.transmission, 0.94, 'defaults still apply');
+
+    // Every material must get its own program key, otherwise uniforms leak between them.
+    const keys = new Set([byObject, byPair, bare].map((m) => m.customProgramCacheKey()));
+    assert.equal(keys.size, 3, 'glass materials must not share a program cache key');
+    assert.notEqual(byObject.userData.glassAlphaUniforms, bare.userData.glassAlphaUniforms);
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
+});
+
+test('lathe construction: a closed section never produces a raw open rim', () => {
+  // Cheap structural guard used by the three "shell" widgets (pearl, jelly, anemone):
+  // a body of revolution built from a point list is only watertight if the list starts
+  // and ends on the axis. This is the exact mistake that made the cocoa saucer
+  // invisible and the cauldron rim torn, so it is checked at the source now.
+  const { buildLathePoints: buildPts } = profiles;
+
+  const closed = buildPts(THREE, profiles.VESSEL_PROFILES.potion, { segments: 40, closeTop: true });
+  assert.ok(closed[0].x < 0.02, 'starts on the axis');
+  assert.ok(closed[closed.length - 1].x < 0.02, 'ends on the axis');
+
+  // A rimmed vessel is closed through the lip/inner-wall path instead of the top cap.
+  const rimmed = buildPts(THREE, profiles.VESSEL_PROFILES.honey, { segments: 40, rim: { inset: 0.038 } });
+  assert.ok(rimmed[rimmed.length - 1].x < 0.02, 'rim path closes on the axis');
 });
 
 test('geometry helpers: lathe profile sampling and polygon-inset math', () => {
@@ -1133,4 +1196,62 @@ test('lathe solids: every closed body of revolution is watertight and lit on the
     if (prevDocument === undefined) delete globalThis.document;
     else globalThis.document = prevDocument;
   }
+});
+
+test('organic: scallop valve is fluted through its thickness and closed back to the axis', async () => {
+  // The first valve was a plain surface of revolution: LatheGeometry can only revolve a
+  // fixed radius profile, so the "ribs" it was given varied with height instead of with
+  // angle, and the result was a smooth bowl with a perfectly round rim. The flutes have
+  // to modulate radius *and* height with theta, which means a hand-swept skin.
+  const { buildValveSection, buildValveGeometry } = await import('../assets/js/gfx/organic.js');
+  const spec = buildValveSection({ radius: 0.95, ribs: 9, ribDepth: 0.05 });
+  const geo = buildValveGeometry(THREE, spec, 72);
+  const pos = geo.attributes.position;
+
+  assert.ok(pos.count > 1000, 'valve must have a real skin, not a token quad strip');
+
+  // Scan the rim ring: radius must vary with theta, otherwise there are no scallops.
+  let maxY = -Infinity;
+  for (let i = 0; i < pos.count; i++) maxY = Math.max(maxY, pos.getY(i));
+  const rimR = [];
+  for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) > maxY - 0.02) rimR.push(Math.hypot(pos.getX(i), pos.getZ(i)));
+  }
+  const spread = Math.max(...rimR) - Math.min(...rimR);
+  assert.ok(spread > 0.01, `rim must be scalloped, radius spread was ${spread.toFixed(4)}`);
+
+  // Both skins must start on the axis (closed solid, no see-through gap at the hinge).
+  const axisVerts = [];
+  for (let i = 0; i < pos.count; i++) {
+    if (Math.hypot(pos.getX(i), pos.getZ(i)) < 0.01) axisVerts.push(i);
+  }
+  assert.ok(axisVerts.length >= 2, 'both outer and inner skin must close onto the axis');
+
+  // And it must have an interior: normals pointing back towards the axis exist.
+  const nor = geo.attributes.normal;
+  let inward = 0;
+  const r = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    r.set(pos.getX(i), 0, pos.getZ(i));
+    if (r.length() < 0.2) continue;
+    n.fromBufferAttribute(nor, i);
+    if (n.dot(r.normalize()) < -0.3) inward++;
+  }
+  assert.ok(inward > 50, `nacre lining missing: only ${inward} inward normals`);
+});
+
+test('organic: tentacles are closed solids that hang along -Y from the origin', async () => {
+  // Tentacles are modelled hanging down and then rotated into place by the widgets. Two
+  // bugs came from getting this wrong: arms buried in the base (rotated the wrong way) and
+  // an open tube (a taper that never reaches zero radius) showing its hollow inside.
+  const { closedTentacle } = await import('../assets/js/gfx/organic.js');
+  const t = closedTentacle(THREE, { length: 1.2, baseRadius: 0.06, tipRadius: 0.012, segments: 16, radialSegments: 7 });
+
+  assert.ok(Math.abs(t.spine[0].y) < 1e-6, 'tentacle must start at the origin');
+  assert.ok(Math.abs(t.spine[t.spine.length - 1].y + 1.2) < 1e-6, 'tentacle must hang along -Y');
+  assert.ok(t.caps.length === 2, 'both ends need caps');
+  assert.ok(t.caps[0].radius > t.caps[1].radius, 'base cap must be wider than the tip cap');
+  assert.ok(t.radiusAt(1) > 0, 'tip radius must stay positive so the tube never self-closes');
+  assert.ok(t.geometry.attributes.position.count > 100, 'tube must be tessellated');
 });
