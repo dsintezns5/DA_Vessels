@@ -27,16 +27,20 @@ import {
   createLanternWidget,
   createDragonEggWidget,
 } from './fantasy.js';
+import { createPearlWidget } from './pearl.js';
+import { createAnemoneWidget } from './anemone.js';
+import { createJellyWidget } from './jelly.js';
 
 export const WIDGET_CATEGORIES = [
   { id: 'all', label: 'Все формы' },
   { id: 'fantasy', label: 'Магия и фэнтези' },
   { id: 'cozy', label: 'Уют и IRL' },
   { id: 'scifi', label: 'Sci-Fi и игры' },
+  { id: 'ocean', label: 'Океан и глубина' },
 ];
 
 /**
- * Single source of truth for all 21 3D DonationAlerts widgets.
+ * Single source of truth for all 24 3D DonationAlerts widgets.
  * Configurator gallery, auto-generated schema controls, URL codec, and OBS overlay
  * all consume this registry directly.
  */
@@ -361,6 +365,62 @@ export const WIDGETS = [
       embers: { type: 'range', min: 0.0, max: 1.0, step: 0.01, label: 'Вулканические искры', def: 0.8 },
     },
     create: createDragonEggWidget,
+  },
+  /* ==================== NEW: OCEAN (3) ==================== */
+  {
+    id: 'pearl',
+    category: 'ocean',
+    icon: '🦪',
+    title: 'Жемчужина в раковине',
+    hint: 'Перламутровая створка с ребристым краем раскрывается, и жемчужина всплывает, освещая всё вокруг',
+    tags: ['перламутр', 'жемчуг', 'океан'],
+    defaultPalette: { liquid: '#7dd3fc', glow: '#a5f3fc', glass: '#f7f2ff', accent: '#fbbf24' },
+    schema: {
+      open: { type: 'range', min: 0.0, max: 1.0, step: 0.01, label: 'Раскрытие створки', def: 0.55 },
+      tint: {
+        type: 'select',
+        label: 'Оттенок жемчуга',
+        def: 'opal',
+        options: [
+          { value: 'opal', label: 'Опал (из палитры)' },
+          { value: 'rose', label: 'Розовый' },
+          { value: 'aqua', label: 'Голубой' },
+          { value: 'gold', label: 'Золотой' },
+        ],
+      },
+      motes: { type: 'range', min: 0.0, max: 1.0, step: 0.01, label: 'Блики и искры', def: 0.7 },
+    },
+    create: createPearlWidget,
+  },
+  {
+    id: 'anemone',
+    category: 'ocean',
+    icon: '🪸',
+    title: 'Морской анемон',
+    hint: 'Светящийся венец из 13 щупалец на каменном основании — колышется и выпускает кольцо пузырьков',
+    tags: ['биолюминесценция', 'щупальца', 'океан'],
+    defaultPalette: { liquid: '#a855f7', glow: '#5eead4', glass: '#f5d0fe', accent: '#312e5a' },
+    schema: {
+      glow: { type: 'range', min: 0.1, max: 1.2, step: 0.01, label: 'Яркость свечения', def: 0.8 },
+      sway: { type: 'range', min: 0.0, max: 1.2, step: 0.01, label: 'Сила течения', def: 0.7 },
+      bubbles: { type: 'range', min: 0.0, max: 1.0, step: 0.01, label: 'Пузырьки', def: 0.75 },
+    },
+    create: createAnemoneWidget,
+  },
+  {
+    id: 'jelly',
+    category: 'ocean',
+    icon: '🎐',
+    title: 'Медуза Морская',
+    hint: 'Полупрозрачный купол с упругим сжатием, парящими щупальцами и светящимся планктоном',
+    tags: ['упругость', 'стекло', 'глубина'],
+    defaultPalette: { liquid: '#22d3ee', glow: '#c4b5fd', glass: '#ecfeff', accent: '#f0abfc' },
+    schema: {
+      squash: { type: 'range', min: 0.2, max: 1.0, step: 0.01, label: 'Упругость купола', def: 0.72 },
+      glow: { type: 'range', min: 0.1, max: 1.2, step: 0.01, label: 'Свечение', def: 0.6 },
+      plankton: { type: 'range', min: 0.0, max: 1.0, step: 0.01, label: 'Планктон', def: 0.75 },
+    },
+    create: createJellyWidget,
   },
 ];
 

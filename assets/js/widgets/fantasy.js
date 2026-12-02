@@ -147,7 +147,8 @@ export function createHeartWidget(ctx, initialCfg) {
 
   // Outer crystal optical glass heart shell
   const outerHeartGeo = buildPlumpHeartGeometry(THREE, 1.04);
-  const glassMat = materials.createOpticalGlassMaterial(cfg.palette.glass, {
+  const glassMat = materials.createOpticalGlassMaterial({
+    color: cfg.palette.glass,
     transmission: 0.93,
     ior: 1.52,
     thickness: 0.32,
@@ -360,7 +361,8 @@ export function createLanternWidget(ctx, initialCfg) {
   body.add(flameOrb);
 
   // Warm optical glass lantern enclosure (octagonal cylinder)
-  const glassMat = materials.createOpticalGlassMaterial(cfg.palette.glass, {
+  const glassMat = materials.createOpticalGlassMaterial({
+    color: cfg.palette.glass,
     transmission: 0.90,
     ior: 1.48,
     thickness: 0.22,

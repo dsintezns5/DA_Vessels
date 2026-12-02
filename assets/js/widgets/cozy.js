@@ -316,7 +316,8 @@ export function createLavaLampWidget(ctx, initialCfg) {
   pivot.add(lavaVolume);
 
   // Outer optical glass bottle
-  const glassMat = materials.createOpticalGlassMaterial(cfg.palette.glass, {
+  const glassMat = materials.createOpticalGlassMaterial({
+    color: cfg.palette.glass,
     transmission: 0.93,
     ior: 1.5,
     thickness: 0.24,
@@ -942,7 +943,8 @@ export function createSakuraWidget(ctx, initialCfg) {
       domePts.push(new THREE.Vector2(Math.max(0.001, Math.cos(a) * 0.88), 0.24 + Math.sin(a) * 0.88));
     }
   }
-  const glassMat = materials.createOpticalGlassMaterial(cfg.palette.glass, {
+  const glassMat = materials.createOpticalGlassMaterial({
+    color: cfg.palette.glass,
     transmission: 0.94,
     ior: 1.47,
     thickness: 0.22,
@@ -1195,7 +1197,8 @@ export function createCoinJarWidget(ctx, initialCfg) {
     new THREE.Vector2(0.60, 0.78),
     new THREE.Vector2(0.60, 0.88),
   ];
-  const glassMat = materials.createOpticalGlassMaterial(cfg.palette.glass, {
+  const glassMat = materials.createOpticalGlassMaterial({
+    color: cfg.palette.glass,
     transmission: 0.93,
     ior: 1.49,
     thickness: 0.24,
