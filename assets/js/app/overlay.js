@@ -1,4 +1,5 @@
-import { mergeConfig } from '../core/config.js';
+import { mergeConfig, FPS_MAX } from '../core/config.js';
+import { clampFrameRate } from '../core/fps.js';
 import { decodeHash } from '../core/codec.js';
 import { createBus } from '../core/bus.js';
 import { createAlertQueue } from '../core/queue.js';
@@ -42,8 +43,9 @@ async function initOverlay() {
     debugHud.hidden = false;
     const stats = queue ? queue.getStats() : { pendingCount: 0, seenCount: 0 };
     const statusText = `${lastStatus.state}: ${lastStatus.message || ''}`;
+    const limit = lastStats.targetFps && lastStats.targetFps < FPS_MAX ? ` (лимит ${lastStats.targetFps})` : '';
     debugHud.querySelector('.dbg-info').textContent =
-      `${lastStats.fps} FPS · ${lastStats.quality} (${lastStats.resScale}×) · ${cfg ? cfg.widget : ''}/${cfg ? cfg.style : ''} · Q:${stats.pendingCount} · ${statusText}`;
+      `${lastStats.fps} FPS${limit} · ${lastStats.quality} (${lastStats.resScale}×) · ${cfg ? cfg.widget : ''}/${cfg ? cfg.style : ''} · Q:${stats.pendingCount} · ${statusText}`;
   }
 
   if (debugMode && debugHud) {
@@ -144,6 +146,11 @@ async function initOverlay() {
     cfg = mergeConfig(rawCfg, widgetMeta);
     if (forceDemo) {
       cfg.source.kind = 'demo';
+    }
+
+    // Optional URL override, handy for hand-edited OBS sources: ?fps=30|45|60
+    if (query.has('fps')) {
+      cfg.fx.fps = clampFrameRate(query.get('fps'), cfg.fx.fps);
     }
 
     queue.updateOptions({

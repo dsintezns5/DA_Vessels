@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { QUALITIES } from '../core/config.js';
+import { QUALITIES, FPS_DEFAULT, FPS_MAX } from '../core/config.js';
 import { clamp } from '../core/format.js';
+import { createFramePacer } from '../core/fps.js';
 import { createStudioEnvironment } from './studio.js';
 import { createMaterialLibrary } from './materials.js';
 import { createPostPipeline } from './post.js';
@@ -62,6 +63,10 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
 
   const post = createPostPipeline(THREE, renderer, currentQuality);
   const shake = new physics.ShakeImpulse();
+
+  // Frame pacing: rAF always fires at the display refresh rate (60/120/144 Hz),
+  // so the FPS limit is enforced here, right before the expensive GPU work.
+  const pacer = createFramePacer(FPS_DEFAULT);
 
   // Interactive preview orbit + Auto-rotation + Short donation burst spin
   let orbitYaw = 0;
@@ -203,6 +208,9 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
     const zoom = clamp(cfg.fx && cfg.fx.cameraZoom ? cfg.fx.cameraZoom : 1.0, 0.7, 1.45);
     camera.position.z = 5.85 / zoom;
 
+    // Render frame-rate limit (30…60 FPS). Default 60 keeps the native smooth cadence.
+    pacer.setFps(cfg.fx && cfg.fx.fps !== undefined ? cfg.fx.fps : FPS_DEFAULT);
+
     if (cfg.palette) {
       studio.setCoreLight(cfg.palette.glow || cfg.palette.liquid, 2.2);
     }
@@ -248,35 +256,50 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
     targetVisibilityOpacity = isVisible ? 1.0 : 0.0;
   }
 
-  // Main RAF loop + Adaptive FPS monitor
+  // Main RAF loop + frame-rate limiter + Adaptive FPS monitor
   let rafId = 0;
-  let lastNow = performance.now();
+  // Timestamp of the last *rendered* frame (not of the last rAF tick): the animation
+  // must receive the real elapsed time even when intermediate frames are skipped,
+  // otherwise a 30 FPS cap on a 120 Hz display would play 2× slower.
+  let lastRenderNow = performance.now();
   let elapsed = 0;
   let fpsAccum = 0;
   let fpsFrames = 0;
   let lowFpsSeconds = 0;
   let highFpsSeconds = 0;
-  let currentFps = 60;
+  let currentFps = FPS_MAX;
   let disposed = false;
 
   function tick(now) {
     if (disposed) return;
     rafId = requestAnimationFrame(tick);
 
-    const rawDt = (now - lastNow) * 0.001;
-    lastNow = now;
+    // Frame-rate limit: skip the whole GPU pass when the next frame is not due yet.
+    // Nothing is advanced here, so a capped widget keeps the exact same real-world
+    // animation speed (and donation reaction timing) — it just updates less often.
+    if (!pacer.shouldRender(now)) return;
+
+    const rawDt = (now - lastRenderNow) * 0.001;
+    lastRenderNow = now;
+
     const dt = clamp(rawDt, 0.001, 0.05);
     elapsed += dt;
 
-    // Adaptive FPS monitoring every 1 second
+    // Adaptive FPS monitoring every 1 second.
+    // Only meaningful while the limit is off (60 FPS): a deliberate 30/45 FPS cap is
+    // not "low FPS", so it must never trigger resolution/raymarch degradation.
     fpsAccum += rawDt;
     fpsFrames++;
     if (fpsAccum >= 1.0) {
       currentFps = Math.round(fpsFrames / fpsAccum);
+      const limitActive = pacer.fps < FPS_MAX;
       fpsAccum = 0;
       fpsFrames = 0;
 
-      if (currentFps < 38) {
+      if (limitActive) {
+        lowFpsSeconds = 0;
+        highFpsSeconds = 0;
+      } else if (currentFps < 38) {
         lowFpsSeconds++;
         highFpsSeconds = 0;
         if (lowFpsSeconds >= 3 && dynamicResScale > 0.72) {
@@ -302,6 +325,7 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
       if (typeof onStats === 'function') {
         onStats({
           fps: currentFps,
+          targetFps: pacer.fps,
           quality: currentQuality.id,
           resScale: Number((currentQuality.resScale * dynamicResScale).toFixed(2)),
           widget: activeWidgetId,
@@ -374,7 +398,10 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
 
   function start() {
     if (rafId) return;
-    lastNow = performance.now();
+    lastRenderNow = performance.now();
+    pacer.reset(lastRenderNow);
+    fpsAccum = 0;
+    fpsFrames = 0;
     rafId = requestAnimationFrame(tick);
   }
 
@@ -415,5 +442,9 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
     stop,
     dispose,
     getActiveWidgetId: () => activeWidgetId,
+    /** Current render frame-rate limit in FPS (30…60). */
+    getTargetFps: () => pacer.fps,
+    /** Applies a new frame-rate limit immediately without remounting the widget. */
+    setTargetFps: (fps) => pacer.setFps(fps),
   };
 }

@@ -1,3 +1,11 @@
+import { FPS_MIN, FPS_MAX, FPS_DEFAULT, clampFrameRate } from './fps.js';
+
+/**
+ * Render frame-rate limits live in `core/fps.js` (single source of truth) and are
+ * re-exported here for convenience: default 60 FPS, minimum 30 FPS.
+ */
+export { FPS_MIN, FPS_MAX, FPS_DEFAULT, clampFrameRate };
+
 export const CONFIG_VERSION = 1;
 
 /**
@@ -177,6 +185,7 @@ export const DEFAULT_CONFIG = {
     dither: 0.42,
     shake: 0.55,
     cameraZoom: 1.0,
+    fps: FPS_DEFAULT,
   },
   labels: {
     show: true,
@@ -289,6 +298,7 @@ export function mergeConfig(partial = {}, widgetMeta = null) {
     dither: clampNum(fx.dither, 0, 1, base.fx.dither),
     shake: clampNum(fx.shake, 0, 1.5, base.fx.shake),
     cameraZoom: clampNum(fx.cameraZoom, 0.7, 1.45, base.fx.cameraZoom),
+    fps: clampFrameRate(fx.fps === undefined ? base.fx.fps : fx.fps, base.fx.fps),
   };
 
   const labels = isPlainObject(src.labels) ? src.labels : {};
