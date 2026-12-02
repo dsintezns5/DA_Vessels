@@ -20,8 +20,8 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@400;700&family=Comfortaa:wght@500;700&family=Cormorant+Garamond:wght@600;700&family=Inter:wght@500;700;800&family=Marck+Script&family=Press+Start+2P&family=Rubik:wght@500;700;800&family=Russo+One&family=Tektur:wght@600;700&family=Unbounded:wght@600;800&display=swap"
     />
-    <link rel="stylesheet" href="./assets/css/widget.css?v=6" />
-    <link rel="stylesheet" href="./assets/css/app.css?v=6" />
+    <link rel="stylesheet" href="./assets/css/widget.css?v=7" />
+    <link rel="stylesheet" href="./assets/css/app.css?v=7" />
   </head>
   <body>
     <header class="topbar">
@@ -196,6 +196,32 @@
                 </div>
                 <input type="range" id="fx-shake" min="0" max="1.5" step="0.05" value="0.55" />
               </div>
+            </div>
+
+            <div class="group-box">
+              <h3 class="group-title">Плавность и нагрузка (FPS)</h3>
+              <p class="help-note">
+                Частота кадров 3D-виджета. <strong>60 FPS</strong> — стандартная плавность,
+                <strong>30 FPS</strong> — минимальная: заметно снижает нагрузку на видеокарту и CPU OBS при стриме в 4K.
+              </p>
+
+              <div class="fps-presets" role="group" aria-label="Быстрый выбор частоты кадров">
+                <button type="button" class="fps-preset" data-fps="60">60 FPS · стандарт</button>
+                <button type="button" class="fps-preset" data-fps="45">45 FPS · баланс</button>
+                <button type="button" class="fps-preset" data-fps="30">30 FPS · экономно</button>
+              </div>
+
+              <div class="field-range">
+                <div class="field-label">
+                  <span>Кадров в секунду (FPS)</span>
+                  <output id="fx-fps-out">60 FPS</output>
+                </div>
+                <input type="range" id="fx-fps" min="30" max="60" step="1" value="60" />
+              </div>
+
+              <p class="help-note" id="fx-fps-hint">
+                Лимит действует и в предпросмотре, и в OBS-оверлее — скорость анимации и донатов не меняется, только плавность.
+              </p>
             </div>
 
             <div id="stylize-fx-group" class="group-box">
@@ -529,6 +555,6 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="./assets/js/app/configurator.js?v=6"></script>
+    <script type="module" src="./assets/js/app/configurator.js?v=7"></script>
   </body>
 </html>

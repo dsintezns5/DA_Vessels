@@ -1,8 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
 import * as THREE from '../assets/vendor/three/three.module.min.js';
-import { mergeConfig, DEFAULT_CONFIG, STYLES, BUILT_IN_DA_APP, LABEL_FONTS } from '../assets/js/core/config.js';
+import {
+  mergeConfig,
+  DEFAULT_CONFIG,
+  STYLES,
+  BUILT_IN_DA_APP,
+  LABEL_FONTS,
+  FPS_MIN,
+  FPS_MAX,
+  FPS_DEFAULT,
+} from '../assets/js/core/config.js';
+import { clampFrameRate, createFramePacer, describeFrameRate } from '../assets/js/core/fps.js';
 import { encodePayload, decodePayload, decodeHash, buildObsUrl } from '../assets/js/core/codec.js';
 import { createAlertQueue } from '../assets/js/core/queue.js';
 import { formatMoney, computeDonationPower, escapeHtml } from '../assets/js/core/format.js';
@@ -57,6 +68,7 @@ test('config: mergeConfig validates and merges partial configs safely', () => {
   assert.equal(cfg.behavior.autoRotate, true);
   assert.equal(cfg.behavior.donateSpin, false);
   assert.equal(cfg.behavior.rotateSpeed, 3.0); // clamped to max
+  assert.equal(cfg.fx.fps, FPS_DEFAULT); // frame-rate limit defaults to 60
   assert.equal(cfg.source.clientId, BUILT_IN_DA_APP.clientId);
   assert.equal(cfg.source.relay, BUILT_IN_DA_APP.relay);
   assert.equal(STYLES.length, 6);
@@ -463,3 +475,121 @@ test('widgets headless Three.js smoke test: all 21 widgets mount, update, handle
   }
 });
 
+test('fps: frame-rate limit is clamped to 30…60, defaults to 60, and survives codec round-trip', async () => {
+  // Defaults: "standard" 60 FPS
+  assert.equal(FPS_DEFAULT, 60);
+  assert.equal(FPS_MIN, 30);
+  assert.equal(FPS_MAX, 60);
+  assert.equal(mergeConfig({}).fx.fps, 60);
+
+  // Clamping / sanitising
+  assert.equal(clampFrameRate(1000), 60);
+  assert.equal(clampFrameRate(1), 30);
+  assert.equal(clampFrameRate(29.4), 30);
+  assert.equal(clampFrameRate(44.6), 45);
+  assert.equal(clampFrameRate('30'), 30);
+  assert.equal(clampFrameRate('abc'), 60);
+  assert.equal(clampFrameRate(undefined), 60);
+  assert.equal(clampFrameRate(null, 45), 45);
+  assert.equal(clampFrameRate('', 45), 45, 'empty URL param (?fps=) must not clamp to 30');
+  assert.equal(clampFrameRate(false, 45), 45);
+  assert.equal(describeFrameRate(60), '60 FPS');
+  assert.equal(describeFrameRate(30), '30 / 60 FPS');
+
+  assert.equal(mergeConfig({ fx: { fps: 30 } }).fx.fps, 30);
+  assert.equal(mergeConfig({ fx: { fps: 45 } }).fx.fps, 45);
+  assert.equal(mergeConfig({ fx: { fps: 5 } }).fx.fps, 30, 'below minimum must clamp to 30');
+  assert.equal(mergeConfig({ fx: { fps: 240 } }).fx.fps, 60, 'above maximum must clamp to 60');
+
+  // Persists through the OBS link, so the overlay renders at the chosen rate
+  const cfg = mergeConfig({ widget: 'slime', fx: { fps: 30 } });
+  const enc = await encodePayload(cfg, DEFAULT_CONFIG);
+  const dec = await decodePayload(enc);
+  assert.equal(dec.fx.fps, 30);
+  const url = new URL(await buildObsUrl('https://user.github.io/DA_Vessels/index.html', cfg, { token: 't', includeToken: true }));
+  const hashCfg = await decodeHash(url.hash);
+  assert.equal(hashCfg.config.fx.fps, 30);
+});
+
+test('fps: frame pacer hits the exact target rate and never drifts', () => {
+  // 60 Hz display, no limit -> every frame is rendered
+  const p60 = createFramePacer(60);
+  let rendered = 0;
+  for (let i = 0; i < 600; i++) if (p60.shouldRender(i * (1000 / 60))) rendered++;
+  assert.ok(rendered >= 595, `60 FPS target should render ~600 frames, got ${rendered}`);
+
+  // 60 Hz display, 30 FPS cap -> every 2nd frame, and exactly half the frames
+  const p30 = createFramePacer(30);
+  rendered = 0;
+  for (let i = 0; i < 600; i++) if (p30.shouldRender(i * (1000 / 60))) rendered++;
+  assert.ok(rendered >= 298 && rendered <= 302, `30 FPS cap should render ~300 frames, got ${rendered}`);
+
+  // 120 Hz display, 60 FPS cap -> still exactly ~60 frames per second (no drift)
+  const p60on120 = createFramePacer(60);
+  rendered = 0;
+  for (let i = 0; i < 1200; i++) if (p60on120.shouldRender(i * (1000 / 120))) rendered++;
+  assert.ok(rendered >= 595 && rendered <= 605, `60 FPS cap on 120 Hz should render ~600, got ${rendered}`);
+
+  // 45 FPS cap on a 60 Hz display -> 45 frames per second on average
+  const p45 = createFramePacer(45);
+  rendered = 0;
+  for (let i = 0; i < 600; i++) if (p45.shouldRender(i * (1000 / 60))) rendered++;
+  assert.ok(rendered >= 440 && rendered <= 460, `45 FPS cap should render ~450 frames, got ${rendered}`);
+
+  // Retargeting is live: 60 -> 30 takes effect immediately and clamps garbage input
+  const live = createFramePacer(60);
+  live.shouldRender(0);
+  assert.equal(live.setFps(30), 30);
+  assert.equal(live.fps, 30);
+  assert.equal(live.setFps(999), 60);
+  assert.equal(live.setFps(-5), 30);
+
+  // Long stall (throttled tab / heavy hitch) resyncs instead of bursting catch-up frames
+  const stall = createFramePacer(30);
+  stall.shouldRender(0);
+  assert.equal(stall.shouldRender(5000), true, 'must render after a long stall');
+  assert.equal(stall.shouldRender(5000.5), false, 'must not render twice in one instant');
+});
+
+test('fps: a capped widget keeps real-time animation speed on 60/120/144 Hz displays', () => {
+  // Mirrors engine.js: dt is measured from the last *rendered* frame, so capping the
+  // frame rate must never slow the animation down (a 30 FPS cap on a 120 Hz screen
+  // would otherwise play 2× slower).
+  function simulate(targetFps, displayHz, seconds = 3) {
+    const pacer = createFramePacer(targetFps);
+    let lastRender = 0;
+    let animSeconds = 0;
+    let frames = 0;
+    for (let i = 0; i < displayHz * seconds; i++) {
+      const now = i * (1000 / displayHz);
+      if (!pacer.shouldRender(now)) continue;
+      animSeconds += Math.min(Math.max((now - lastRender) / 1000, 0.001), 0.05);
+      lastRender = now;
+      frames++;
+    }
+    return { animSeconds, frames, avgFps: frames / seconds };
+  }
+
+  for (const hz of [60, 120, 144]) {
+    for (const target of [60, 45, 30]) {
+      const r = simulate(target, hz);
+      assert.ok(
+        Math.abs(r.animSeconds - 3) < 0.1,
+        `${target} FPS on ${hz} Hz: animation ran for ${r.animSeconds.toFixed(2)}s instead of 3s`
+      );
+      const tolerance = target === 45 ? 6 : 3; // 45 on 144 Hz alternates by design
+      assert.ok(
+        Math.abs(r.avgFps - target) < tolerance + 1,
+        `${target} FPS on ${hz} Hz: rendered ${r.avgFps.toFixed(1)} FPS`
+      );
+    }
+  }
+});
+
+test('fps: real engine module imports the pacer and exposes get/setTargetFps', async () => {
+  const src = await readFile(new URL('../assets/js/gfx/engine.js', import.meta.url), 'utf8');
+  assert.ok(src.includes("from '../core/fps.js'"), 'engine must use the shared frame pacer');
+  assert.ok(src.includes('pacer.shouldRender(now)'), 'render loop must gate frames through the pacer');
+  assert.ok(src.includes('setTargetFps'), 'engine must expose a live FPS setter');
+  assert.ok(!/const dt = clamp\(\(now - lastNow\)/.test(src), 'dt must be measured from the last rendered frame');
+});

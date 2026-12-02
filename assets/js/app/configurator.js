@@ -1,6 +1,7 @@
 import {
   STYLES,
   QUALITIES,
+  FPS_MAX,
   MODES,
   PALETTE_PRESETS,
   DEFAULT_CONFIG,
@@ -169,7 +170,12 @@ async function initConfigurator() {
       interactive: true,
       onStats: (st) => {
         if (fpsBadge) {
+          const limited = st.targetFps && st.targetFps < FPS_MAX;
           fpsBadge.textContent = `${st.fps} FPS · ${st.quality.toUpperCase()}`;
+          fpsBadge.classList.toggle('is-limited', Boolean(limited));
+          fpsBadge.title = limited
+            ? `Ограничение частоты кадров: ${st.targetFps} FPS (стандарт ${FPS_MAX} FPS)`
+            : 'Нативная частота кадров: 60 FPS';
         }
       },
     });
@@ -220,6 +226,22 @@ async function initConfigurator() {
     labels.applyConfig(cfg);
     syncPreviewProgress();
     updateStyleConditionalUI();
+    updateFpsUI();
+  }
+
+  // Frame-rate limiter UI (30…60 FPS, default 60)
+  function updateFpsUI() {
+    const fps = Math.round(Number(cfg.fx.fps) || FPS_MAX);
+    document.querySelectorAll('[data-fps]').forEach((btn) => {
+      btn.classList.toggle('is-active', Number(btn.dataset.fps) === fps);
+    });
+    const hint = document.getElementById('fx-fps-hint');
+    if (hint) {
+      hint.textContent =
+        fps >= FPS_MAX
+          ? 'Стандартная плавность. Лимит действует и в предпросмотре, и в OBS-оверлее — скорость анимации и донатов не меняется.'
+          : `Лимит ${fps} FPS снижает нагрузку на видеокарту и CPU OBS. Скорость анимации и донатов не меняется — только плавность. Минимум: 30 FPS.`;
+    }
   }
 
   function selectWidget(widgetId) {
@@ -328,6 +350,18 @@ async function initConfigurator() {
     if (!btn) return;
     cfg.style = btn.dataset.styleId;
     renderStyles();
+    applyAndSave();
+  });
+
+  // FPS quick presets (60 / 45 / 30)
+  const fpsPresetsEl = document.querySelector('.fps-presets');
+  fpsPresetsEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-fps]');
+    if (!btn) return;
+    const fps = Math.max(30, Math.min(FPS_MAX, Math.round(Number(btn.dataset.fps) || FPS_MAX)));
+    if (fps === cfg.fx.fps) return;
+    cfg.fx.fps = fps;
+    syncFormInputs();
     applyAndSave();
   });
 
@@ -476,6 +510,12 @@ async function initConfigurator() {
     bindRange('fx-dither', () => cfg.fx.dither, (v) => (cfg.fx.dither = v), (v) => `${Math.round(v * 100)}%`),
     bindRange('fx-shake', () => cfg.fx.shake, (v) => (cfg.fx.shake = v), (v) => `${Math.round(v * 100)}%`),
     bindRange('fx-zoom', () => cfg.fx.cameraZoom, (v) => (cfg.fx.cameraZoom = v), (v) => `${Math.round(v * 100)}%`),
+    bindRange(
+      'fx-fps',
+      () => cfg.fx.fps,
+      (v) => (cfg.fx.fps = Math.max(30, Math.min(FPS_MAX, Math.round(v)))),
+      (v) => `${Math.round(v)} FPS`
+    ),
     bindSelectOrInput('cfg-quality', () => cfg.quality, (v) => (cfg.quality = QUALITIES[v] ? v : 'high')),
     bindSelectOrInput('cfg-mode', () => cfg.mode, (v) => {
       cfg.mode = MODES.some((m) => m.id === v) ? v : 'alert';
@@ -746,7 +786,7 @@ async function initConfigurator() {
             ? 'Live DonationAlerts (с токеном в #hash)'
             : 'Live DA без токена → откроется в демо-режиме'
           : 'Демо-режим (без подключения DA)';
-      obsUrlMeta.textContent = `${modeBadge} · длина ${latestObsUrl.length} симв.`;
+      obsUrlMeta.textContent = `${modeBadge} · ${Math.round(cfg.fx.fps)} FPS · длина ${latestObsUrl.length} симв.`;
     }
   }
 
