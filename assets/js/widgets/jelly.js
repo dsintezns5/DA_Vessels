@@ -27,6 +27,17 @@ export function createJellyWidget(ctx, initialCfg) {
   const { THREE, materials, particles, physics, studio } = ctx;
   let cfg = initialCfg;
 
+  // Rim geometry is shared by the bell builder, the tentacles and the oral arms so the
+  // three can never disagree again (they did: the arms started 0.19 inside the rim radius).
+  const RIM_R = 0.78; // radius of the dome where it meets the lip
+  const RIM_FLARE = 0.012; // the lip itself flares this much further out
+  const RIM_EDGE_R = RIM_R + RIM_FLARE; // the true silhouette radius: what tentacles touch
+  const APEX_Y = 0.62;
+  const BELL_ANCHOR_Y = 0.42; // the bell's own local origin, one rim-height above the rim
+  const RIM_LOCAL_Y = 0.012; // y of the rim inside the bell's own geometry
+  const RIM_Y = BELL_ANCHOR_Y + RIM_LOCAL_Y; // the rim anchor sits exactly on the rim ellipse
+  const RIM_INNER_FACTOR = 0.86; // oral arms sprout a little inboard of the very edge
+
   const root = new THREE.Group();
   root.position.y = 0.58;
   const pivot = new THREE.Group();
@@ -34,14 +45,22 @@ export function createJellyWidget(ctx, initialCfg) {
 
   // Bell is animated around this empty so the squash pivots on the rim, not on the apex.
   const bellAnchor = new THREE.Group();
-  bellAnchor.position.y = 0.42;
+  bellAnchor.position.y = BELL_ANCHOR_Y;
   pivot.add(bellAnchor);
+
+  // Everything that must touch the bell hangs off ONE anchor that sits exactly on the rim
+  // ellipse. Tentacles and oral arms used to be positioned independently (y 0.052 and 0.42,
+  // radius 0.42/0.56 against a rim radius of 0.752), so they visibly detached from the bell.
+  // The rim must also follow the squash: the bell's sxz is 1/sqrt(sy), so a fixed rim would
+  // drift out of contact the moment the bell contracts. `rimAnchor` carries the same scale.
+  const rimAnchor = new THREE.Group();
+  rimAnchor.position.y = RIM_Y;
+  pivot.add(rimAnchor);
+  const rimScratch = new THREE.Vector3();
 
   // ── Bell ─────────────────────────────────────────────────────────────────────
   // Cross-section of a jelly bell: flared rim, domed top, thickened shoulder, and an
   // inner surface coming back down. Starts and ends on the axis => closed solid.
-  const RIM_R = 0.74;
-  const APEX_Y = 0.62;
   const bellSection = [];
   const BELL_SEGS = 22;
   for (let i = 0; i <= BELL_SEGS; i++) {
@@ -68,7 +87,7 @@ export function createJellyWidget(ctx, initialCfg) {
   const closedBell = [
     [0.0, APEX_Y + 0.105],
     ...inner,
-    [lipR + 0.012, 0.012],
+    [lipR + RIM_FLARE, 0.012],
     ...[...bellSection].reverse(),
     [0.0, APEX_Y + 0.002],
   ];
@@ -139,36 +158,32 @@ export function createJellyWidget(ctx, initialCfg) {
   for (let i = 0; i < ARM_COUNT; i++) {
     const a = (i / ARM_COUNT) * Math.PI * 2 + 0.4;
     const segs = 14;
-    const spine = [];
-    for (let s = 0; s <= segs; s++) {
-      const u = s / segs;
-      // Ribbons spiral slightly as they fall, like real oral arms.
-      const spin = a + u * 0.9;
-      const r = 0.1 + u * 0.42;
-      spine.push(new THREE.Vector3(Math.cos(spin) * r, -u * 1.15, Math.sin(spin) * r));
-    }
     const built = closedTentacle(THREE, {
-      length: 0.86,
-      baseRadius: 0.105,
-      tipRadius: 0.03,
-      sway: 0.16,
+      length: 0.92, // below the bell, inside the frame budget
+      baseRadius: 0.055,
+      tipRadius: 0.012,
+      sway: 0.10,
+      curl: 0.10,
       phase: a,
       segments: segs,
       radialSegments: 10,
     });
-    // Flatten the tube into a ribbon: oral arms are broad, not round.
+    // Flatten the tube into a ribbon: oral arms are broad, not round. The spine itself is
+    // NOT re-authored here — `sweepTentacle` below animates `built.spine`, so hand-building
+    // a second spine used to diverge from the geometry it was supposed to drive.
     const pos = built.geometry.attributes.position;
-    for (let v = 0; v < pos.count; v++) {
-      pos.setX(v, pos.getX(v) * 1.9);
-    }
+    for (let v = 0; v < pos.count; v++) pos.setX(v, pos.getX(v) * 2.6);
     pos.needsUpdate = true;
     built.geometry.computeVertexNormals();
 
     const mesh = new THREE.Mesh(built.geometry, armMat);
-    mesh.position.set(0, 0.42, 0);
-    mesh.rotation.y = a;
+    // Sprout from the rim itself, a little inboard so the ribbon emerges *from* the bell
+    // wall instead of being clipped by it.
+    const rr = RIM_EDGE_R * RIM_INNER_FACTOR;
+    mesh.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr);
+    mesh.rotation.y = -a; // ribbon's broad face turned tangentially
     mesh.renderOrder = 5;
-    pivot.add(mesh);
+    rimAnchor.add(mesh);
     arms.push({
       mesh,
       baseSpine: built.spine.map((p) => p.clone()),
@@ -199,7 +214,10 @@ export function createJellyWidget(ctx, initialCfg) {
   const TENT_COUNT = 10;
   for (let i = 0; i < TENT_COUNT; i++) {
     const a = (i / TENT_COUNT) * Math.PI * 2 + 0.15;
-    const r = 0.42 + (i % 2) * 0.14;
+    // Exactly on the rim: the filaments used to start 0.19-0.33 inside it and hung in the
+    // air. The 0.005 bury keeps the tube's base cap tucked into the lip instead of
+    // hovering a hair outside it.
+    const r = RIM_EDGE_R - 0.005 - (i % 2) * 0.006;
     // Tentacles hang below the bell; the bell claims the upper half of the frame, so the
     // filaments must stay under ~1.0 or they run out of the bottom of the view.
     const length = 0.92 + rng() * 0.34;
@@ -214,12 +232,12 @@ export function createJellyWidget(ctx, initialCfg) {
       radialSegments: 6,
     });
     const mesh = new THREE.Mesh(built.geometry, tentacleMat);
-    mesh.position.set(Math.cos(a) * r, 0.052, Math.sin(a) * r);
-    pivot.add(mesh);
+    mesh.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    rimAnchor.add(mesh);
 
     const tip = new THREE.Mesh(tipGeo, tipMat);
     tip.position.copy(built.spine[built.spine.length - 1]).add(mesh.position);
-    pivot.add(tip);
+    rimAnchor.add(tip);
 
     tentacles.push({
       mesh,
@@ -421,7 +439,21 @@ export function createJellyWidget(ctx, initialCfg) {
     coreMesh.position.y = 0.26 * sy;
 
     // The bell also drifts and tilts a little, like it is suspended in water.
-    bellAnchor.position.y = 0.42 + (idle ? Math.sin(t * 0.9) * 0.035 : 0);
+    bellAnchor.position.y = BELL_ANCHOR_Y + (idle ? Math.sin(t * 0.9) * 0.035 : 0);
+
+    // Keep the rim anchor glued to the *deformed* rim. The rim point lives RIM_LOCAL_Y up
+    // inside the bell, so it both stretches by `sy` AND swings with the bell's tilt around
+    // the bell's own pivot — rotating the anchor about its own origin instead was off by
+    // ~0.05 during the squash. Hence: same rotation, and a position computed by applying
+    // that rotation to the offset.
+    rimAnchor.rotation.copy(bellAnchor.rotation);
+    rimScratch.set(0, RIM_LOCAL_Y * sy, 0).applyEuler(bellAnchor.rotation);
+    rimAnchor.position.set(
+      bellAnchor.position.x + rimScratch.x,
+      bellAnchor.position.y + rimScratch.y,
+      bellAnchor.position.z + rimScratch.z
+    );
+    rimAnchor.scale.set(sxz, 1, sxz);
     bellAnchor.rotation.z = idle ? Math.sin(t * 0.62) * 0.05 : 0;
     bellAnchor.rotation.x = idle ? Math.cos(t * 0.53) * 0.04 : 0;
 
