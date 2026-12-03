@@ -1343,3 +1343,123 @@ test('jelly: tentacles and oral arms are seated on the rim, and stay seated whil
     else globalThis.document = prevDocument;
   }
 });
+
+test('jelly: thick oral arms live in the CENTRE of the bell, separate from the rim filaments', async () => {
+  // The arms kept getting lost in two opposite ways, and neither was caught by the rim test:
+  //   * all four were parked at y = 0.42 on the axis, where the broad ribbons z-fought each
+  //     other into invisibility;
+  //   * then they were moved out to the rim to escape that, which made them a second ring of
+  //     filaments (radius 0.695 vs 0.803) and they stopped being a distinct, heavy element.
+  // What the widget must guarantee: a small number of genuinely THICK arms starting near the
+  // axis, clearly separated from the thin tentacles that hang on the rim.
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  globalThis.window = { devicePixelRatio: 1 };
+  const noop = () => {};
+  const c2 = new Proxy({}, { get: (t, k) => (String(k).startsWith('create') ? () => ({ addColorStop: noop }) : noop), set: () => true });
+  globalThis.document = { createElement: () => ({ width: 8, height: 8, getContext: () => c2 }) };
+  try {
+    const { createMaterialLibrary } = await import('../assets/js/gfx/materials.js');
+    const { getWidgetMeta } = await import('../assets/js/widgets/registry.js');
+    const liquid = await import('../assets/js/gfx/liquid.js');
+    const particles = await import('../assets/js/gfx/particles.js');
+    const volume = await import('../assets/js/gfx/volume.js');
+    const physics = await import('../assets/js/gfx/physics.js');
+    const profiles = await import('../assets/js/gfx/profiles.js');
+    const { mergeConfig } = await import('../assets/js/core/config.js');
+    const materials = createMaterialLibrary(THREE);
+    const ctx = {
+      THREE, materials, liquid, particles, volume, physics, profiles,
+      studio: { setCoreLight: noop },
+      camera: new THREE.PerspectiveCamera(34, 1, 0.1, 40),
+      getRaymarchSteps: () => 12, getPixelRatio: () => 1,
+    };
+    const meta = getWidgetMeta('jelly');
+    const inst = meta.create(ctx, mergeConfig({ widget: 'jelly', palette: { ...meta.defaultPalette } }, meta));
+    for (let f = 0; f < 30; f++) inst.update(1 / 60, f / 60);
+    inst.object3d.updateMatrixWorld(true);
+
+    const arms = [];
+    const filaments = [];
+    inst.object3d.traverse((o) => {
+      if (!o.isMesh || o.geometry.type !== 'TubeGeometry') return;
+      // The arms are the only transparent tubes; the filaments are opaque.
+      if (o.material.transparent) arms.push(o); else filaments.push(o);
+    });
+
+    assert.ok(arms.length >= 2 && arms.length <= 3, `expected 2-3 oral arms, got ${arms.length}`);
+    assert.ok(filaments.length >= 8, `expected the thin rim filaments to still exist, got ${filaments.length}`);
+
+    const worldR = (o) => {
+      const p = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+      return Math.hypot(p.x, p.z);
+    };
+    // True tube thickness: the radius of the FIRST ring of vertices (the base ring). Taking
+    // the bounding spread instead measures how far the animated arm has swayed, not how
+    // thick it is — a thin filament with a wide sweep would score thicker than a fat arm.
+    const baseRadius = (o) => {
+      const pos = o.geometry.attributes.position;
+      // Ring 0 is the first rad + 1 vertices (laid out as s * (rad + 1) + k).
+      const rad = o.material.transparent ? 12 : 6;
+      const ring = Math.min(rad + 1, pos.count);
+      let cx = 0, cz = 0;
+      for (let i = 0; i < ring; i++) { cx += pos.getX(i); cz += pos.getZ(i); }
+      cx /= ring; cz /= ring;
+      let r = 0;
+      for (let i = 0; i < ring; i++) r = Math.max(r, Math.hypot(pos.getX(i) - cx, pos.getZ(i) - cz));
+      return r;
+    };
+    // A thin filament is ~0.02 wide; a base radius of the fat arms must be several times that.
+    const thinnestFilament = Math.min(...filaments.map(baseRadius));
+    const thinnestArm = Math.min(...arms.map(baseRadius));
+    assert.ok(
+      thinnestArm > thinnestFilament * 4,
+      `arms must be clearly thicker than the filaments: ${thinnestArm.toFixed(3)} vs ${thinnestFilament.toFixed(3)}`
+    );
+
+    // Centre vs rim: every arm must start well inside the outermost filament ring.
+    const innerFilament = Math.min(...filaments.map(worldR));
+    for (const a of arms) {
+      assert.ok(
+        worldR(a) < innerFilament * 0.4,
+        `oral arm must start near the axis, was at r=${worldR(a).toFixed(3)} vs filaments at ${innerFilament.toFixed(3)}`
+      );
+    }
+
+    // They must emerge from the bell, not float below it: the top of each arm reaches up
+    // past the bell's lowest point.
+    let bell = null;
+    inst.object3d.traverse((o) => { if (o.isMesh && o.geometry.type === 'LatheGeometry' && !bell) bell = o; });
+    const bellBottom = new THREE.Box3().setFromObject(bell).min.y;
+    for (const a of arms) {
+      assert.ok(
+        new THREE.Box3().setFromObject(a).max.y > bellBottom,
+        'oral arm must start inside the bell, not hang below it'
+      );
+    }
+
+    // And they must fork: the ribbon is markedly wider near the tip than in its middle.
+    const arm = arms[0];
+    const pos = arm.geometry.attributes.position;
+    let mid = 0;
+    let tip = 0;
+    let minY = 0;
+    let maxY = 0;
+    for (let i = 0; i < pos.count; i++) { minY = Math.min(minY, pos.getY(i)); maxY = Math.max(maxY, pos.getY(i)); }
+    const span = maxY - minY;
+    for (let i = 0; i < pos.count; i++) {
+      const u = (maxY - pos.getY(i)) / span; // 0 at base, 1 at tip
+      if (u > 0.3 && u < 0.5) mid = Math.max(mid, Math.abs(pos.getX(i)));
+      if (u > 0.9) tip = Math.max(tip, Math.abs(pos.getX(i)));
+    }
+    assert.ok(mid > 0, 'arm geometry must be non-empty');
+    assert.ok(tip > mid * 1.25, `arms must fork towards the tip: ${mid.toFixed(3)} -> ${tip.toFixed(3)}`);
+
+    inst.dispose();
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
+});
