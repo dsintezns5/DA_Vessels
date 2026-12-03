@@ -39,7 +39,10 @@ export function createJellyWidget(ctx, initialCfg) {
   const RIM_INNER_FACTOR = 0.86; // oral arms sprout a little inboard of the very edge
 
   const root = new THREE.Group();
-  root.position.y = 0.58;
+  // Frame budget: the bell stretches on the donate release (up to sy 1.4), and at 0.58 that
+  // pushed the apex just past the top of the camera frame. 0.50 keeps the whole widget,
+  // including the elastic overshoot, inside ±1.79.
+  root.position.y = 0.50;
   const pivot = new THREE.Group();
   root.add(pivot);
 
@@ -138,59 +141,92 @@ export function createJellyWidget(ctx, initialCfg) {
   coreMesh.scale.set(1.25, 0.62, 1.25);
   bellAnchor.add(coreMesh);
 
-  // ── Oral arms (4 broad, frilly ribbons under the bell) ───────────────────────
+  // ── Oral arms (thick, bright, from the CENTRE of the bell) ───────────────────
+  // These are the visual counterweight to the thin filaments: 3 fat glowing arms that come
+  // out of the bell's middle, thicken, and split into two tines near the bottom.
+  //
+  // They used to be a failure in two opposite directions:
+  //   * parented to `pivot` at y = 0.42, i.e. dead centre under the dome — all four broad
+  //     ribbons occupied the same space there and z-fought each other into invisibility;
+  //   * then moved to the rim to escape that z-fighting, which made them a second ring of
+  //     filaments: radius 0.695 against the 0.803 of the thin tentacles, so they stopped
+  //     reading as a separate, heavier element at all.
+  // The fix is a dedicated anchor in the CENTRE (no horizontal squash scale, so the arms
+  // keep their thickness) plus a small azimuthal offset so the 3 arms never coincide.
+  const armAnchor = new THREE.Group();
+  pivot.add(armAnchor);
+
   const armMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(cfg.palette.liquid),
     emissive: new THREE.Color(cfg.palette.glow),
-    emissiveIntensity: 0.65,
-    roughness: 0.35,
+    emissiveIntensity: 1.15,
+    roughness: 0.28,
     metalness: 0.0,
     side: THREE.DoubleSide,
     // Semi-transparency here is safe: `transparent` materials are drawn after the
-    // transmissive bell and are sorted back-to-front among themselves.
+    // transmissive bell and are sorted back-to-front among themselves. Kept high (0.95)
+    // because at 0.72 the arms washed out into the bell behind them.
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.95,
     depthWrite: false,
   });
 
   const arms = [];
-  const ARM_COUNT = 4;
+  const ARM_COUNT = 3;
+  const ARM_LEN = 1.05;
   for (let i = 0; i < ARM_COUNT; i++) {
     const a = (i / ARM_COUNT) * Math.PI * 2 + 0.4;
-    const segs = 14;
+    const segs = 16;
+    const armLen = ARM_LEN * (0.88 + (i % 3) * 0.09);
     const built = closedTentacle(THREE, {
-      length: 0.92, // below the bell, inside the frame budget
-      baseRadius: 0.055,
-      tipRadius: 0.012,
-      sway: 0.10,
+      length: armLen,
+      baseRadius: 0.125,
+      tipRadius: 0.035,
+      sway: 0.08,
       curl: 0.10,
       phase: a,
       segments: segs,
-      radialSegments: 10,
+      radialSegments: 12,
     });
-    // Flatten the tube into a ribbon: oral arms are broad, not round. The spine itself is
-    // NOT re-authored here — `sweepTentacle` below animates `built.spine`, so hand-building
-    // a second spine used to diverge from the geometry it was supposed to drive.
-    const pos = built.geometry.attributes.position;
-    for (let v = 0; v < pos.count; v++) pos.setX(v, pos.getX(v) * 2.6);
+
+    let pos = built.geometry.attributes.position;
+    // 1. Ribbon, not a rope: squash the tube along its local X (×1.55 keeps it broad but
+    //    still visibly a solid arm, where the old ×2.6 made a paper-thin fin).
+    for (let v = 0; v < pos.count; v++) pos.setX(v, pos.getX(v) * 1.55);
+
+    // 2. Fork: in the last third the two halves of the ribbon are pushed apart along X, so
+    //    the arm visibly splits into two tines. Vertices are pushed away from the spine
+    //    instead of being displaced globally, otherwise the whole arm shears sideways.
+    const forkFrom = 0.62;
+    for (let v = 0; v < pos.count; v++) {
+      const yLocal = pos.getY(v); // 0 at the base, -ARM_LEN at the tip
+      const u = clamp(-yLocal / armLen, 0, 1);
+      if (u <= forkFrom) continue;
+      const k = (u - forkFrom) / (1 - forkFrom); // 0..1 across the forking zone
+      const side = Math.sign(pos.getX(v)) || 1;
+      pos.setX(v, pos.getX(v) + side * k * k * 0.13);
+      // And let the tines splay outwards as well, so the fork is visible in silhouette.
+      pos.setZ(v, pos.getZ(v) + side * k * k * 0.035);
+    }
     pos.needsUpdate = true;
     built.geometry.computeVertexNormals();
 
     const mesh = new THREE.Mesh(built.geometry, armMat);
-    // Sprout from the rim itself, a little inboard so the ribbon emerges *from* the bell
-    // wall instead of being clipped by it.
-    const rr = RIM_EDGE_R * RIM_INNER_FACTOR;
+    // Spread over a small circle around the axis. At 0.055 all three overlapped into one
+    // white blob in the render; 0.15 keeps them reading as a cluster from the centre while
+    // staying far inside the rim (0.80) and well clear of the thin filaments.
+    const rr = 0.14;
     mesh.position.set(Math.cos(a) * rr, 0, Math.sin(a) * rr);
-    mesh.rotation.y = -a; // ribbon's broad face turned tangentially
+    mesh.rotation.y = -a;
     mesh.renderOrder = 5;
-    rimAnchor.add(mesh);
+    armAnchor.add(mesh);
     arms.push({
       mesh,
       baseSpine: built.spine.map((p) => p.clone()),
       curvePts: built.spine.map((p) => p.clone()),
       radiusAt: built.radiusAt,
       segs,
-      rad: 10,
+      rad: 12,
       phase: a,
     });
   }
@@ -321,7 +357,9 @@ export function createJellyWidget(ctx, initialCfg) {
     coreLight.color.set(glow);
     goalGlow = cfg.params.glow ?? 0.6;
     tentacleMat.emissiveIntensity = 0.6 + goalGlow * 1.3;
-    armMat.emissiveIntensity = 0.35 + goalGlow * 0.8;
+    // The oral arms are the bright element: they must out-glow the thin filaments, which
+    // sit at 0.5 + energy * 1.5 below. Keep them clearly above that.
+    armMat.emissiveIntensity = 0.55 + goalGlow * 0.5;
   }
   applyConfig(cfg);
 
@@ -454,6 +492,14 @@ export function createJellyWidget(ctx, initialCfg) {
       bellAnchor.position.z + rimScratch.z
     );
     rimAnchor.scale.set(sxz, 1, sxz);
+
+    // The oral arms hang from the CENTRE of the bell, so they follow the bell's tilt and
+    // its vertical stretch, but deliberately NOT its horizontal squash: scaling them by
+    // sxz would fatten the fat arms on every contraction and destroy the thickness
+    // difference against the thin filaments.
+    armAnchor.rotation.copy(bellAnchor.rotation);
+    armAnchor.position.copy(bellAnchor.position);
+    armAnchor.scale.set(1, sy, 1);
     bellAnchor.rotation.z = idle ? Math.sin(t * 0.62) * 0.05 : 0;
     bellAnchor.rotation.x = idle ? Math.cos(t * 0.53) * 0.04 : 0;
 
@@ -462,7 +508,7 @@ export function createJellyWidget(ctx, initialCfg) {
     bellMat.emissiveIntensity = 0.16 + energy * 0.5;
     coreMat.emissiveIntensity = 1.4 + energy * 2.2;
     tentacleMat.emissiveIntensity = 0.5 + energy * 1.5;
-    armMat.opacity = clamp(0.58 + energy * 0.16, 0.4, 0.9);
+    armMat.opacity = clamp(0.72 + energy * 0.1, 0.66, 0.9);
     coreLight.intensity = 1.0 + energy * 2.0;
     studio.setCoreLight(cfg.palette.glow, 1.6 + energy * 1.1 + flashEnergy * 2.0);
 
