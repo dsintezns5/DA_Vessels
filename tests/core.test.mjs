@@ -1255,3 +1255,91 @@ test('organic: tentacles are closed solids that hang along -Y from the origin', 
   assert.ok(t.radiusAt(1) > 0, 'tip radius must stay positive so the tube never self-closes');
   assert.ok(t.geometry.attributes.position.count > 100, 'tube must be tessellated');
 });
+
+test('jelly: tentacles and oral arms are seated on the rim, and stay seated while squashing', async () => {
+  // The bug this locks down: the bell is a closed lathe of radius ~0.79, but the tentacles
+  // started at radius 0.42-0.56 and the oral arms at 0.42 — a visible gap of 0.12-0.19 where
+  // the filaments hung in mid-air under the dome. Worse, the bell scales non-uniformly
+  // (squash & stretch, sxz = 1/sqrt(sy)), so a rim fixed in space would detach again during
+  // every donation. Everything that must touch the bell now hangs off one rim anchor that
+  // copies the bell's live rotation, height and horizontal scale.
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  globalThis.window = { devicePixelRatio: 1 };
+  const noop = () => {};
+  const c2 = new Proxy({}, { get: (t, k) => (String(k).startsWith('create') ? () => ({ addColorStop: noop }) : noop), set: () => true });
+  globalThis.document = { createElement: () => ({ width: 8, height: 8, getContext: () => c2 }) };
+  try {
+    const { createMaterialLibrary } = await import('../assets/js/gfx/materials.js');
+    const { getWidgetMeta } = await import('../assets/js/widgets/registry.js');
+    const liquid = await import('../assets/js/gfx/liquid.js');
+    const particles = await import('../assets/js/gfx/particles.js');
+    const volume = await import('../assets/js/gfx/volume.js');
+    const physics = await import('../assets/js/gfx/physics.js');
+    const profiles = await import('../assets/js/gfx/profiles.js');
+    const materials = createMaterialLibrary(THREE);
+    const ctx = {
+      THREE, materials, liquid, particles, volume, physics, profiles,
+      studio: { setCoreLight: noop },
+      camera: new THREE.PerspectiveCamera(34, 1, 0.1, 40),
+      getRaymarchSteps: () => 12, getPixelRatio: () => 1,
+    };
+    const meta = getWidgetMeta('jelly');
+    const { mergeConfig } = await import('../assets/js/core/config.js');
+    const inst = meta.create(ctx, mergeConfig({ widget: 'jelly', palette: { ...meta.defaultPalette } }, meta));
+
+    // Reference point: the widest ring of the bell, i.e. its rim. Attach a probe to the bell
+    // itself at one azimuth, and compare the tentacle start at the same azimuth.
+    let bell = null;
+    let tentacle = null;
+    inst.update(1 / 60, 0);
+    inst.object3d.updateMatrixWorld(true);
+    inst.object3d.traverse((o) => {
+      if (o.isMesh && o.geometry.type === 'LatheGeometry' && !bell) bell = o;
+      if (o.isMesh && o.geometry.type === 'TubeGeometry' && o.renderOrder !== 5 && !tentacle) tentacle = o;
+    });
+    assert.ok(bell && tentacle, 'jelly must expose a bell and at least one tentacle');
+
+    const pos = bell.geometry.attributes.position;
+    let rimIdx = -1;
+    let rimR = -1;
+    for (let i = 0; i < pos.count; i++) {
+      const r = Math.hypot(pos.getX(i), pos.getZ(i));
+      if (r > rimR) { rimR = r; rimIdx = i; }
+    }
+    const rimLocal = new THREE.Vector3().fromBufferAttribute(pos, rimIdx);
+    const tw0 = new THREE.Vector3().setFromMatrixPosition(tentacle.matrixWorld);
+    const azimuth = Math.atan2(tw0.z, tw0.x);
+    const probe = new THREE.Object3D();
+    probe.position.set(Math.cos(azimuth) * rimR, rimLocal.y, Math.sin(azimuth) * rimR);
+    bell.add(probe);
+
+    const gap = () => {
+      inst.object3d.updateMatrixWorld(true);
+      const t = new THREE.Vector3().setFromMatrixPosition(tentacle.matrixWorld);
+      const r = new THREE.Vector3().setFromMatrixPosition(probe.matrixWorld);
+      return t.distanceTo(r);
+    };
+
+    const rest = gap();
+    assert.ok(rest < 0.03, `tentacle must start on the rim, gap was ${rest.toFixed(3)}`);
+
+    inst.donate({}, 1);
+    let worst = 0;
+    let minBellScale = Infinity;
+    for (let f = 0; f < 120; f++) {
+      inst.update(1 / 60, 1 + f / 60);
+      worst = Math.max(worst, gap());
+      minBellScale = Math.min(minBellScale, bell.scale.x);
+    }
+    assert.ok(minBellScale < 0.99, 'the donation squash must actually deform the bell for this test to mean anything');
+    assert.ok(worst < 0.05, `tentacle drifted off the rim during the squash: ${worst.toFixed(3)}`);
+
+    inst.dispose();
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
+});
