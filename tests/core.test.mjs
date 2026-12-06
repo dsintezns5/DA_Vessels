@@ -313,8 +313,8 @@ test('api: uses X-DA-Token immediately for built-in relay and falls back on stri
   }
 });
 
-test('widgets registry: all 24 widgets have unique ids/icons, valid categories, palettes, schemas, and codec round-trip', async () => {
-  assert.equal(WIDGETS.length, 24);
+test('widgets registry: all 25 widgets have unique ids/icons, valid categories, palettes, schemas, and codec round-trip', async () => {
+  assert.equal(WIDGETS.length, 25);
   const validCats = new Set(WIDGET_CATEGORIES.map((c) => c.id).filter((id) => id !== 'all'));
   const seenIds = new Set();
   const seenIcons = new Set();
@@ -347,7 +347,7 @@ test('widgets registry: all 24 widgets have unique ids/icons, valid categories, 
   }
 });
 
-test('widgets headless Three.js smoke test: all 24 widgets mount, update, handle donations, and dispose cleanly', () => {
+test('widgets headless Three.js smoke test: all 25 widgets mount, update, handle donations, and dispose cleanly', () => {
   const prevWindow = globalThis.window;
   const prevDocument = globalThis.document;
   globalThis.window = { devicePixelRatio: 1 };
@@ -740,7 +740,18 @@ test('z-fighting: no widget draws coplanar horizontal faces from two different m
     const faces = [];
     object3d.traverse((obj) => {
       const g = obj.geometry;
-      if (!obj.isMesh || obj.isInstancedMesh || obj.visible === false) return;
+      if (!obj.isMesh || obj.isInstancedMesh) return;
+      // Effective visibility: a mesh hidden by an ancestor group (e.g. inactive
+      // digits67 skins stacked in one pivot) is never rasterized, so its faces
+      // cannot Z-fight with anything.
+      let shown = true;
+      for (let p = obj; p; p = p.parent) {
+        if (p.visible === false) {
+          shown = false;
+          break;
+        }
+      }
+      if (!shown) return;
       if (!g || !g.attributes?.position) return;
       const pos = g.attributes.position;
       const idx = g.index;
