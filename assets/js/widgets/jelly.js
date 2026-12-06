@@ -38,6 +38,16 @@ export function createJellyWidget(ctx, initialCfg) {
   const RIM_Y = BELL_ANCHOR_Y + RIM_LOCAL_Y; // the rim anchor sits exactly on the rim ellipse
   const RIM_INNER_FACTOR = 0.86; // oral arms sprout a little inboard of the very edge
 
+  // Scalloped rim (moon-jellyfish reference): the lip is displaced radially by a
+  // 12-lobe cosine so the silhouette reads as a frilled flower instead of a plain
+  // circle. Tentacles hang from the LOBE PEAKS (theta = k*2PI/12, where the
+  // displacement is maximal and the vertical ripple is zero) — that keeps them
+  // seated on the deformed rim, which the rim-seating test measures.
+  const LOBE_COUNT = 12;
+  const LOBE_AMP = 0.05;
+  const RIM_PEAK_R = RIM_EDGE_R * (1 + LOBE_AMP); // outer lobe tip radius
+  const RIM_TROUGH_R = RIM_EDGE_R * (1 - LOBE_AMP); // inner lobe valley radius
+
   const root = new THREE.Group();
   // Frame budget: the bell stretches on the donate release (up to sy 1.4), and at 0.58 that
   // pushed the apex just past the top of the camera frame. Lowered from 0.50 to 0.15 because
@@ -101,6 +111,31 @@ export function createJellyWidget(ctx, initialCfg) {
     closedBell.map(([r, y]) => new THREE.Vector2(r, y)),
     72
   );
+
+  // Scalloped rim displacement: radial lobe + a gentle vertical undulation, both
+  // weighted to fade out well above the lip so the dome stays smooth. Axis vertices
+  // (r ~ 0) are skipped — atan2 is undefined there and they must stay on the axis
+  // to keep the solid closed.
+  {
+    const sstep = (a, b, x) => {
+      const tt = clamp((x - a) / (b - a), 0, 1);
+      return tt * tt * (3 - 2 * tt);
+    };
+    const pos = bellGeo.attributes.position;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const d = Math.hypot(v.x, v.z);
+      if (d < 0.02) continue;
+      const theta = Math.atan2(v.z, v.x);
+      const w = sstep(0.34, 0.03, v.y); // 1 at the lip, 0 up on the dome
+      const lobe = 1 + LOBE_AMP * Math.cos(LOBE_COUNT * theta) * w;
+      pos.setX(i, v.x * lobe);
+      pos.setZ(i, v.z * lobe);
+      pos.setY(i, v.y + Math.sin(LOBE_COUNT * theta) * 0.05 * w);
+    }
+    pos.needsUpdate = true;
+  }
   bellGeo.computeVertexNormals();
 
   // Physical jelly: transmission (real refraction of the tentacles behind it) + a
@@ -124,6 +159,28 @@ export function createJellyWidget(ctx, initialCfg) {
   });
   bellMat.emissive = new THREE.Color(cfg.palette.glow);
   bellMat.emissiveIntensity = 0.3;
+
+  // Radial canals (coloured-jellyfish reference): thin glowing stripes fanning from
+  // the apex down to the lip, strongest near the rim. Injected into the physical
+  // shader; the rim rig chains on top of this via its onBeforeCompile wrapper.
+  const canalColor = { value: new THREE.Color(cfg.palette.liquid) };
+  bellMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uCanalColor = canalColor;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vJellyPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvJellyPos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vJellyPos;\nuniform vec3 uCanalColor;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         float jAng = atan(vJellyPos.z, vJellyPos.x);
+         float jRim = 1.0 - smoothstep(0.05, 0.52, vJellyPos.y);
+         float jCanal = pow(abs(sin(jAng * 9.0)), 8.0) * jRim;
+         totalEmissiveRadiance += uCanalColor * jCanal * 0.22;`
+      );
+  };
+  bellMat.customProgramCacheKey = () => 'jelly-canal-v1';
 
   const bell = new THREE.Mesh(bellGeo, bellMat);
   // Translucent dome: an opaque depth shadow under it reads as a solid disc —
@@ -214,6 +271,18 @@ export function createJellyWidget(ctx, initialCfg) {
       // And let the tines splay outwards as well, so the fork is visible in silhouette.
       pos.setZ(v, pos.getZ(v) + side * k * k * 0.035);
     }
+
+    // 3. Frill: the ribbon edge ruffles harder towards the tip — the oral arms of a
+    //    real moon jelly read as cascading lace, not smooth paddles. Radial waves on
+    //    the ribbon width + a lateral ripple keep it alive from every angle.
+    for (let v = 0; v < pos.count; v++) {
+      const yLocal = pos.getY(v);
+      const u = clamp(-yLocal / armLen, 0, 1);
+      if (u < 0.1) continue;
+      const k = (u - 0.1) / 0.9;
+      pos.setX(v, pos.getX(v) * (1 + Math.sin(u * 24 + a * 5) * 0.32 * k));
+      pos.setZ(v, pos.getZ(v) + Math.cos(u * 17 + a * 3) * 0.022 * k);
+    }
     pos.needsUpdate = true;
     built.geometry.computeVertexNormals();
 
@@ -253,24 +322,24 @@ export function createJellyWidget(ctx, initialCfg) {
 
   const rng = makeRng(424242);
   const tentacles = [];
-  const TENT_COUNT = 10;
+  // 12 main filaments, one per scallop lobe (peaks at theta = k*2PI/12), so every
+  // root sits exactly on a lobe tip of the deformed rim.
+  const TENT_COUNT = 12;
   for (let i = 0; i < TENT_COUNT; i++) {
-    const a = (i / TENT_COUNT) * Math.PI * 2 + 0.15;
-    // Exactly on the rim: the filaments used to start 0.19-0.33 inside it and hung in the
-    // air. The 0.005 bury keeps the tube's base cap tucked into the lip instead of
-    // hovering a hair outside it.
-    const r = RIM_EDGE_R - 0.005 - (i % 2) * 0.006;
+    const a = (i / TENT_COUNT) * Math.PI * 2;
+    // Peak radius minus the 0.005 bury that tucks the base cap into the lip.
+    const r = RIM_PEAK_R - 0.005;
     // Tentacles hang below the bell; the bell claims the upper half of the frame, so the
     // filaments must stay under ~1.0 or they run out of the bottom of the view.
     const length = 0.92 + rng() * 0.34;
     const built = closedTentacle(THREE, {
       length,
-      baseRadius: 0.017,
+      baseRadius: 0.016,
       tipRadius: 0.004,
       sway: 0.42 + rng() * 0.2,
       curl: 0.3,
       phase: rng() * Math.PI * 2,
-      segments: 20,
+      segments: 18,
       radialSegments: 6,
     });
     const mesh = new THREE.Mesh(built.geometry, tentacleMat);
@@ -287,11 +356,51 @@ export function createJellyWidget(ctx, initialCfg) {
       baseSpine: built.spine.map((p) => p.clone()),
       curvePts: built.spine.map((p) => p.clone()),
       radiusAt: built.radiusAt,
-      segs: 20,
+      segs: 18,
       rad: 6,
       base: mesh.position.clone(),
       phase: rng() * Math.PI * 2,
       speed: 0.7 + rng() * 0.5,
+      length,
+    });
+  }
+
+  // Long dark trailing hairs (coloured-jellyfish reference): thin, dim, noticeably
+  // longer than the glowing filaments, rooted in the lobe VALLEYS between them.
+  const tendrilMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(cfg.palette.liquid),
+    emissive: new THREE.Color(cfg.palette.glow),
+    emissiveIntensity: 0.25,
+    roughness: 0.55,
+    metalness: 0.0,
+  });
+  const tendrils = [];
+  const TENDRIL_COUNT = 6;
+  for (let i = 0; i < TENDRIL_COUNT; i++) {
+    const a = ((i + 0.5) / TENDRIL_COUNT) * Math.PI * 2;
+    const r = RIM_TROUGH_R - 0.004;
+    const length = 1.28 + rng() * 0.26;
+    const built = closedTentacle(THREE, {
+      length,
+      baseRadius: 0.009,
+      tipRadius: 0.0025,
+      sway: 0.55 + rng() * 0.2,
+      curl: 0.22,
+      phase: rng() * Math.PI * 2,
+      segments: 16,
+      radialSegments: 5,
+    });
+    const mesh = new THREE.Mesh(built.geometry, tendrilMat);
+    mesh.position.set(Math.cos(a) * r, -0.01, Math.sin(a) * r);
+    rimAnchor.add(mesh);
+    tendrils.push({
+      mesh,
+      baseSpine: built.spine.map((p) => p.clone()),
+      curvePts: built.spine.map((p) => p.clone()),
+      radiusAt: built.radiusAt,
+      segs: 16,
+      rad: 5,
+      phase: rng() * Math.PI * 2,
       length,
     });
   }
@@ -359,6 +468,9 @@ export function createJellyWidget(ctx, initialCfg) {
     armMat.emissive.set(glow);
     tentacleMat.color.set(cfg.palette.liquid);
     tentacleMat.emissive.set(glow);
+    tendrilMat.color.set(cfg.palette.liquid);
+    tendrilMat.emissive.set(glow);
+    canalColor.value.set(cfg.palette.liquid);
     tipMat.color.set(glow);
     drifterMat.color.set(glow);
     coreLight.color.set(glow);
@@ -431,13 +543,18 @@ export function createJellyWidget(ctx, initialCfg) {
     for (let s = 0; s <= segs; s++) {
       const u = s / segs;
       const p = baseSpine[s];
-      // Two waves travelling down the arm; `beat` adds a radial kick on each contraction.
+      // Two travelling waves at incommensurate frequencies + a faster harmonic near
+      // the tip — the superposition never loops visibly, so the filaments read as
+      // living tissue instead of a metronome. `beat` adds a radial kick per pulse.
       const wave = Math.sin(time * 1.6 + record.phase + u * 3.4) * amp * u * u;
+      const wave2 = Math.sin(time * 2.7 + record.phase * 1.7 + u * 7.0) * amp * 0.35 * u;
       const kick = beat * 0.16 * u * u;
       curvePts[s].set(
-        p.x + wave + Math.cos(record.phase) * kick,
+        p.x + wave + wave2 + Math.cos(record.phase) * kick,
         p.y + Math.abs(wave) * 0.18,
-        p.z + Math.sin(time * 1.35 + record.phase + u * 3.0) * amp * u * u
+        p.z +
+          Math.sin(time * 1.35 + record.phase + u * 3.0) * amp * u * u +
+          Math.cos(time * 2.2 + record.phase + u * 6.0) * amp * 0.3 * u
       );
     }
     const pos = mesh.geometry.attributes.position;
@@ -474,9 +591,13 @@ export function createJellyWidget(ctx, initialCfg) {
     flashEnergy *= Math.exp(-dt * 1.45);
 
     // ── Bell: volume-preserving squash & stretch ──
-    // The idle pulse is a small oscillation injected into the same spring, so idle and
-    // donation motion share one physical model instead of fighting each other.
-    const idleBeat = idle ? Math.sin(t * 1.25) * 0.055 : 0;
+    // The idle pulse is shaped like a real jellyfish beat: a quick rounded
+    // contraction (positive lobe squared) and a slow gentle relaxation, plus a
+    // very slow secondary swell so two consecutive pulses never look identical.
+    const raw = Math.sin(t * 1.25);
+    const idleBeat = idle
+      ? (raw > 0 ? raw * raw * 0.075 : raw * 0.03) + Math.sin(t * 0.37 + 1.1) * 0.012
+      : 0;
     const sy = clamp(0.92 + squash + idleBeat, 0.42, 1.4);
     const sxz = 1 / Math.sqrt(sy); // volume preservation
     bell.scale.set(sxz, sy, sxz);
@@ -507,6 +628,9 @@ export function createJellyWidget(ctx, initialCfg) {
     armAnchor.rotation.copy(bellAnchor.rotation);
     armAnchor.position.copy(bellAnchor.position);
     armAnchor.scale.set(1, sy, 1);
+    // Slow corkscrew drift: the frilled arms twist like the cascading ribbon of a
+    // real moon jelly instead of hanging frozen in azimuth.
+    armAnchor.rotation.y += t * 0.12;
     bellAnchor.rotation.z = idle ? Math.sin(t * 0.62) * 0.05 : 0;
     bellAnchor.rotation.x = idle ? Math.cos(t * 0.53) * 0.04 : 0;
 
@@ -529,6 +653,8 @@ export function createJellyWidget(ctx, initialCfg) {
       const s = 0.7 + energy * 0.5 + Math.sin(t * 2.8 + tc.phase) * 0.12;
       tc.tip.scale.setScalar(clamp(s, 0.4, 2.2));
     }
+    // Dark trailing hairs whip a little wider than the glowing filaments.
+    for (const td of tendrils) sweepTentacle(td, t, squash, amp * 2.8);
 
     // ── Plankton ring ──
     for (let i = 0; i < drifters.length; i++) {
@@ -572,6 +698,7 @@ export function createJellyWidget(ctx, initialCfg) {
     coreMesh.geometry.dispose();
     armMat.dispose();
     tentacleMat.dispose();
+    tendrilMat.dispose();
     tipMat.dispose();
     tipGeo.dispose();
     drifterGeo.dispose();
@@ -579,6 +706,7 @@ export function createJellyWidget(ctx, initialCfg) {
     drifterMesh.dispose?.();
     for (const arm of arms) arm.mesh.geometry.dispose();
     for (const tc of tentacles) tc.mesh.geometry.dispose();
+    for (const td of tendrils) td.mesh.geometry.dispose();
   }
 
   return { object3d: root, update, donate, setLevel, applyConfig, dispose };

@@ -41,7 +41,10 @@ export function createRimRig(THREE) {
     m.userData.rimStrength = strength;
     strengths.add(strength);
 
-    m.onBeforeCompile = (shader) => {
+    m.onBeforeCompile = ((prev) => (shader) => {
+      // Chain: a material may already carry its own injection (e.g. the jelly
+      // bell's radial canals) — run it first so both land in one program.
+      if (typeof prev === 'function') prev.call(m, shader);
       shader.uniforms.uRimColor = uRimColor;
       shader.uniforms.uRimPower = uRimPower;
       shader.uniforms.uRimStrength = strength;
@@ -53,9 +56,12 @@ export function createRimRig(THREE) {
            float daRim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), uRimPower);
            totalEmissiveRadiance += uRimColor * daRim * uRimStrength;`
         );
-    };
-    // Distinct cache key so rim-injected programs never collide with plain ones.
-    m.customProgramCacheKey = () => 'da-rim-v1';
+    })(m.onBeforeCompile);
+    // Distinct cache key so rim-injected programs never collide with plain ones
+    // (composited with any key the material already carries).
+    const prevKey = m.customProgramCacheKey;
+    m.customProgramCacheKey = () =>
+      (typeof prevKey === 'function' ? prevKey.call(m) : '') + '|da-rim-v1';
     m.needsUpdate = true; // force recompile of an already-drawn material
   }
 
