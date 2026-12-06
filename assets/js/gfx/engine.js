@@ -328,13 +328,25 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
     if (!studioAlt) return;
     enhancedOn = Boolean(on);
     scene.environment = enhancedOn ? studioAlt.envMap : studio.envMap;
-    studio.lights.keyLight.castShadow = enhancedOn;
-    if (shadowCatcher) shadowCatcher.visible = enhancedOn;
-    applyWidgetShadowFlags(enhancedOn);
-    // mountWidget() calls applyConfig() before the widget exists — stay null-safe
     activeWidget?.setEnhanced?.(enhancedOn);
-    if (caustics) caustics.mesh.visible = enhancedOn;
     post.setFlavor(enhancedOn);
+    applyLightToggles(activeConfig);
+  }
+
+  /**
+   * Independent sub-toggles for the two light effects (cfg.fx.shadows /
+   * cfg.fx.caustics). Both stay inert unless the enhanced pass itself is on,
+   * so «Лёгкое» preset and base mode never pay for them.
+   */
+  function applyLightToggles(cfg) {
+    if (!studioAlt) return;
+    const fx = (cfg && cfg.fx) || {};
+    const shadowsOn = enhancedOn && fx.shadows !== false;
+    const causticsOn = enhancedOn && fx.caustics !== false;
+    studio.lights.keyLight.castShadow = shadowsOn;
+    if (shadowCatcher) shadowCatcher.visible = shadowsOn;
+    applyWidgetShadowFlags(shadowsOn);
+    if (caustics) caustics.mesh.visible = causticsOn;
   }
 
   function setEnhanced(on) {

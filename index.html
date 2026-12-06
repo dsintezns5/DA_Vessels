@@ -173,6 +173,21 @@
                 </select>
               </div>
 
+              <p class="help-note">
+                Эффекты света включаются на пресетах <strong>Ультра / Среднее</strong> и автоматически
+                выключаются на «Лёгком». Тени и преломлённый свет можно отключить по отдельности.
+              </p>
+              <label class="toggle-row">
+                <span>Мягкие тени (shadow map)</span>
+                <input type="checkbox" id="fx-shadows" checked />
+                <span class="toggle-switch"></span>
+              </label>
+              <label class="toggle-row">
+                <span>Преломлённый свет (каустика под сосудом)</span>
+                <input type="checkbox" id="fx-caustics" checked />
+                <span class="toggle-switch"></span>
+              </label>
+
               <div class="field-range">
                 <div class="field-label">
                   <span>Сила HDR-свечения (Bloom)</span>

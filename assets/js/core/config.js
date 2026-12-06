@@ -186,6 +186,10 @@ export const DEFAULT_CONFIG = {
     shake: 0.55,
     cameraZoom: 1.0,
     fps: FPS_DEFAULT,
+    // Independent sub-toggles for the enhanced light effects (quality pass);
+    // both are inert while the preset is «Лёгкое» or the widget is base-mode
+    shadows: true,
+    caustics: true,
   },
   labels: {
     show: true,
@@ -299,6 +303,8 @@ export function mergeConfig(partial = {}, widgetMeta = null) {
     shake: clampNum(fx.shake, 0, 1.5, base.fx.shake),
     cameraZoom: clampNum(fx.cameraZoom, 0.7, 1.45, base.fx.cameraZoom),
     fps: clampFrameRate(fx.fps === undefined ? base.fx.fps : fx.fps, base.fx.fps),
+    shadows: fx.shadows !== undefined ? Boolean(fx.shadows) : true,
+    caustics: fx.caustics !== undefined ? Boolean(fx.caustics) : true,
   };
 
   const labels = isPlainObject(src.labels) ? src.labels : {};

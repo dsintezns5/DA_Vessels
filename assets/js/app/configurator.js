@@ -528,6 +528,8 @@ async function initConfigurator() {
     bindSelectOrInput('beh-min-amount', () => cfg.behavior.minAmount, (v) => (cfg.behavior.minAmount = Math.max(0, Number(v) || 0))),
     bindSelectOrInput('beh-currency', () => cfg.behavior.currency, (v) => (cfg.behavior.currency = v)),
     bindCheckbox('beh-idle', () => cfg.behavior.idle, (v) => (cfg.behavior.idle = v)),
+    bindCheckbox('fx-shadows', () => cfg.fx.shadows !== false, (v) => (cfg.fx.shadows = v)),
+    bindCheckbox('fx-caustics', () => cfg.fx.caustics !== false, (v) => (cfg.fx.caustics = v)),
     bindCheckbox('beh-hide-idle', () => cfg.behavior.hideWhenIdle, (v) => (cfg.behavior.hideWhenIdle = v)),
     bindCheckbox('rot-auto', () => cfg.behavior.autoRotate, (v) => (cfg.behavior.autoRotate = v)),
     bindCheckbox('rot-donate-spin', () => cfg.behavior.donateSpin, (v) => (cfg.behavior.donateSpin = v)),

@@ -128,6 +128,16 @@ corkInput.addEventListener('change', () => {
   engine.applyConfig(cfg);
 });
 
+// ── Independent light-effect sub-toggles (shadows / caustics) ─────────────────
+for (const [id, key] of [['fx-shadows', 'shadows'], ['fx-caustics', 'caustics']]) {
+  const box = document.getElementById(id);
+  box.checked = cfg.fx[key] !== false;
+  box.addEventListener('change', () => {
+    cfg.fx[key] = box.checked;
+    engine.applyConfig(cfg);
+  });
+}
+
 // ── Donation test & auto-rotate ───────────────────────────────────────────────
 document.getElementById('donate').addEventListener('click', () => {
   engine.triggerDonation({ amount: 500, name: 'Тест доната' }, 1.0);
