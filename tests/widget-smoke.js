@@ -77,6 +77,6 @@ if (errors.length) {
   for (const e of errors.slice(0, 20)) log(`  • ${e}`);
   document.title = 'SMOKE FAIL';
 } else {
-  log('\nSMOKE OK — 24 widgets × 2 modes × 6 styles, zero errors');
+  log(`\nSMOKE OK — ${WIDGETS.length} widgets × 2 modes × 6 styles, zero errors`);
   document.title = 'SMOKE OK';
 }

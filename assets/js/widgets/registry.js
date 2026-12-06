@@ -30,6 +30,7 @@ import {
 import { createPearlWidget } from './pearl.js';
 import { createAnemoneWidget } from './anemone.js';
 import { createJellyWidget } from './jelly.js';
+import { createDigits67Widget } from './numbers.js';
 
 export const WIDGET_CATEGORIES = [
   { id: 'all', label: 'Все формы' },
@@ -421,6 +422,23 @@ export const WIDGETS = [
       plankton: { type: 'range', min: 0.0, max: 1.0, step: 0.01, label: 'Планктон', def: 0.75 },
     },
     create: createJellyWidget,
+  },
+
+  /* ==================== NEW: NUMBER SIGN (1) ==================== */
+  {
+    id: 'digits67',
+    category: 'scifi',
+    icon: '🔢',
+    title: 'Неоновые цифры 67',
+    hint: 'Две 3D-неоновые трубки-цифры качаются как те́тер-те́тер: одна поднимается, другая опускается — скорость качения регулируется',
+    tags: ['цифры', 'неон', 'анимация'],
+    defaultPalette: { liquid: '#f43f5e', glow: '#fbbf24', glass: '#ffe4e6', accent: '#38bdf8' },
+    schema: {
+      rockSpeed: { type: 'range', min: 0.2, max: 3, step: 0.05, label: 'Скорость качения', def: 1.0 },
+      rockHeight: { type: 'range', min: 0.05, max: 0.6, step: 0.01, label: 'Высота подъёма', def: 0.28 },
+      glow: { type: 'range', min: 0.2, max: 2, step: 0.05, label: 'Свечение неона', def: 1.1 },
+    },
+    create: createDigits67Widget,
   },
 ];
 
