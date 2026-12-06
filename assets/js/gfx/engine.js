@@ -347,26 +347,27 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
     scene.environment = enhancedOn ? studioAlt.envMap : studio.envMap;
     if (enhancedOn && activeWidget) rims.applyTo(activeWidget.object3d);
     rims.setEnabled(enhancedOn);
-    post.setDof(enhancedOn);
     activeWidget?.setEnhanced?.(enhancedOn);
     post.setFlavor(enhancedOn);
     applyLightToggles(activeConfig);
   }
 
   /**
-   * Independent sub-toggles for the two light effects (cfg.fx.shadows /
-   * cfg.fx.caustics). Both stay inert unless the enhanced pass itself is on,
-   * so «Лёгкое» preset and base mode never pay for them.
+   * Independent sub-toggles for the three quality effects (cfg.fx.shadows /
+   * cfg.fx.caustics / cfg.fx.dof). All stay inert unless the enhanced pass
+   * itself is on, so «Лёгкое» preset and base mode never pay for them.
    */
   function applyLightToggles(cfg) {
     if (!studioAlt) return;
     const fx = (cfg && cfg.fx) || {};
     const shadowsOn = enhancedOn && fx.shadows !== false;
     const causticsOn = enhancedOn && fx.caustics !== false;
+    const dofOn = enhancedOn && fx.dof !== false;
     studio.lights.keyLight.castShadow = shadowsOn;
     if (shadowCatcher) shadowCatcher.visible = shadowsOn;
     applyWidgetShadowFlags(shadowsOn);
     if (caustics) caustics.mesh.visible = causticsOn;
+    post.setDof(dofOn);
   }
 
   function setEnhanced(on) {

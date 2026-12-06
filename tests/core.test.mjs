@@ -512,6 +512,21 @@ test('fps: frame-rate limit is clamped to 30…60, defaults to 60, and survives 
   assert.equal(hashCfg.config.fx.fps, 30);
 });
 
+test('fx.dof: bokeh-blur toggle defaults on, sanitises to boolean, and survives codec round-trip', async () => {
+  assert.equal(mergeConfig({}).fx.dof, true);
+  assert.equal(mergeConfig({ fx: { dof: false } }).fx.dof, false);
+  assert.equal(mergeConfig({ fx: { dof: 'yes' } }).fx.dof, true, 'non-boolean truthy must sanitise to true');
+  assert.equal(mergeConfig({ fx: { dof: 0 } }).fx.dof, false, 'falsy must sanitise to false');
+
+  const cfg = mergeConfig({ widget: 'slime', fx: { dof: false } });
+  const enc = await encodePayload(cfg, DEFAULT_CONFIG);
+  const dec = await decodePayload(enc);
+  assert.equal(dec.fx.dof, false, 'OFF state must persist through the OBS link codec');
+  const url = new URL(await buildObsUrl('https://user.github.io/DA_Vessels/index.html', cfg, { token: 't', includeToken: true }));
+  const hashCfg = await decodeHash(url.hash);
+  assert.equal(hashCfg.config.fx.dof, false);
+});
+
 test('fps: frame pacer hits the exact target rate and never drifts', () => {
   // 60 Hz display, no limit -> every frame is rendered
   const p60 = createFramePacer(60);

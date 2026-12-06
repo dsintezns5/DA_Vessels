@@ -190,6 +190,7 @@ export const DEFAULT_CONFIG = {
     // both are inert while the preset is «Лёгкое» or the widget is base-mode
     shadows: true,
     caustics: true,
+    dof: true,
   },
   labels: {
     show: true,
@@ -305,6 +306,7 @@ export function mergeConfig(partial = {}, widgetMeta = null) {
     fps: clampFrameRate(fx.fps === undefined ? base.fx.fps : fx.fps, base.fx.fps),
     shadows: fx.shadows !== undefined ? Boolean(fx.shadows) : true,
     caustics: fx.caustics !== undefined ? Boolean(fx.caustics) : true,
+    dof: fx.dof !== undefined ? Boolean(fx.dof) : true,
   };
 
   const labels = isPlainObject(src.labels) ? src.labels : {};

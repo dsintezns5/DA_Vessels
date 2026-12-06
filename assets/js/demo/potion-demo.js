@@ -128,8 +128,8 @@ corkInput.addEventListener('change', () => {
   engine.applyConfig(cfg);
 });
 
-// ── Independent light-effect sub-toggles (shadows / caustics) ─────────────────
-for (const [id, key] of [['fx-shadows', 'shadows'], ['fx-caustics', 'caustics']]) {
+// ── Independent light-effect sub-toggles (shadows / caustics / dof) ───────────
+for (const [id, key] of [['fx-shadows', 'shadows'], ['fx-caustics', 'caustics'], ['fx-dof', 'dof']]) {
   const box = document.getElementById(id);
   box.checked = cfg.fx[key] !== false;
   box.addEventListener('change', () => {

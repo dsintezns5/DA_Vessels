@@ -175,7 +175,7 @@
 
               <p class="help-note">
                 Эффекты света включаются на пресетах <strong>Ультра / Среднее</strong> и автоматически
-                выключаются на «Лёгком». Тени и преломлённый свет можно отключить по отдельности.
+                выключаются на «Лёгком». Тени, преломлённый свет и размытие боке можно отключить по отдельности.
               </p>
               <label class="toggle-row">
                 <span>Мягкие тени (shadow map)</span>
@@ -185,6 +185,11 @@
               <label class="toggle-row">
                 <span>Преломлённый свет (каустика под сосудом)</span>
                 <input type="checkbox" id="fx-caustics" checked />
+                <span class="toggle-switch"></span>
+              </label>
+              <label class="toggle-row">
+                <span>Размытие боке (DOF — расфокус сверху и снизу кадра)</span>
+                <input type="checkbox" id="fx-dof" checked />
                 <span class="toggle-switch"></span>
               </label>
 
