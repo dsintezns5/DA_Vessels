@@ -378,6 +378,20 @@ async function initConfigurator() {
     schemaRoot.innerHTML = entries
       .map(([key, def]) => {
         const val = cfg.params[key] ?? def.def;
+        if (def.type === 'select') {
+          const opts = (def.options || [])
+            .map(
+              (o) =>
+                `<option value="${o.value}" ${val === o.value ? 'selected' : ''}>${escapeHtml(o.label)}</option>`
+            )
+            .join('');
+          return `
+            <div class="field-row">
+              <label for="param-${key}">${escapeHtml(def.label)}</label>
+              <select id="param-${key}" class="input" data-param-key="${key}">${opts}</select>
+            </div>
+          `;
+        }
         if (def.type === 'toggle') {
           return `
             <label class="toggle-row">
@@ -407,6 +421,8 @@ async function initConfigurator() {
     if (!key) return;
     if (el.type === 'checkbox') {
       cfg.params[key] = el.checked;
+    } else if (el.tagName === 'SELECT') {
+      cfg.params[key] = el.value;
     } else {
       const v = Number(el.value);
       cfg.params[key] = v;

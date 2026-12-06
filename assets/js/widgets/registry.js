@@ -434,6 +434,16 @@ export const WIDGETS = [
     tags: ['цифры', 'неон', 'анимация'],
     defaultPalette: { liquid: '#f43f5e', glow: '#fbbf24', glass: '#ffe4e6', accent: '#38bdf8' },
     schema: {
+      skin: {
+        type: 'select',
+        label: 'Скин цифр',
+        def: 'neon',
+        options: [
+          { value: 'neon', label: 'Неон-трубка (гладкая)' },
+          { value: 'segments', label: 'Сегментный цифровой' },
+          { value: 'chrome', label: 'Экструзия · хром' },
+        ],
+      },
       rockSpeed: { type: 'range', min: 0.2, max: 3, step: 0.05, label: 'Скорость качения', def: 1.0 },
       rockHeight: { type: 'range', min: 0.05, max: 0.6, step: 0.01, label: 'Высота подъёма', def: 0.28 },
       glow: { type: 'range', min: 0.2, max: 2, step: 0.05, label: 'Свечение неона', def: 1.1 },
