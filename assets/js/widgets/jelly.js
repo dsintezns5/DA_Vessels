@@ -124,6 +124,9 @@ export function createJellyWidget(ctx, initialCfg) {
   bellMat.emissiveIntensity = 0.3;
 
   const bell = new THREE.Mesh(bellGeo, bellMat);
+  // Translucent dome: an opaque depth shadow under it reads as a solid disc —
+  // the bell, its glow core and the additive plankton opt out of the shadow pass
+  bell.userData.noShadow = true;
   bell.renderOrder = 4;
   bellAnchor.add(bell);
 
@@ -137,6 +140,7 @@ export function createJellyWidget(ctx, initialCfg) {
     metalness: 0.0,
   });
   const coreMesh = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 18), coreMat);
+  coreMesh.userData.noShadow = true;
   coreMesh.position.y = 0.26;
   coreMesh.scale.set(1.25, 0.62, 1.25);
   bellAnchor.add(coreMesh);
@@ -324,6 +328,7 @@ export function createJellyWidget(ctx, initialCfg) {
     toneMapped: false,
   });
   const drifterMesh = new THREE.InstancedMesh(drifterGeo, drifterMat, drifters.length);
+  drifterMesh.userData.noShadow = true;
   drifterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   drifterMesh.frustumCulled = false;
   drifterMesh.renderOrder = 7;

@@ -94,6 +94,8 @@ export function createFlameWidget(ctx, initialCfg) {
     steps: ctx.getRaymarchSteps(),
   });
   const flameBox = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.0, 2.0), flameMat);
+  // Raymarched volume: box is a ray host only — a cube shadow would be bogus
+  flameBox.userData.noShadow = true;
   flameBox.scale.set(0.88, 1.15, 0.88);
   flameBox.position.set(0, 0.72, 0);
   flameBox.renderOrder = 6;

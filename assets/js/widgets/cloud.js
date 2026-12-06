@@ -23,6 +23,9 @@ export function createCloudWidget(ctx, initialCfg) {
     steps: ctx.getRaymarchSteps(),
   });
   const cloudBox = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.72, 1.85), cloudMat);
+  // Raymarched volume: the box is only a ray host, its depth silhouette would
+  // cast a full cube shadow — opt out of the shadow pass
+  cloudBox.userData.noShadow = true;
   cloudBox.position.y = 0.24;
   cloudBox.renderOrder = 5;
   cloudPivot.add(cloudBox);

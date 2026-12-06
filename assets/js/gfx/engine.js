@@ -96,7 +96,12 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
   function applyWidgetShadowFlags(on) {
     if (!activeWidget) return;
     activeWidget.object3d.traverse((o) => {
-      if (o.isMesh) o.castShadow = on;
+      // Raymarched volume boxes, additive glow meshes and translucent domes opt
+      // out via userData.noShadow: their depth silhouette is NOT the visible
+      // shape, so casting from them yields bogus shadow blobs (cube shadows for
+      // the flame/cloud volumes, ring shadows for the black hole, an opaque
+      // disc under the jelly bell).
+      if (o.isMesh && o.userData.noShadow !== true) o.castShadow = on;
     });
   }
 

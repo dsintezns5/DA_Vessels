@@ -405,6 +405,9 @@ export function createBlackholeWidget(ctx, initialCfg) {
     `,
   });
   const horizon = new THREE.Mesh(new THREE.SphereGeometry(0.45, 48, 36), horizonMat);
+  // The black hole floats in space: none of its shader bodies (horizon, disk,
+  // halo, jets) are solid objects, so none of them may cast a shadow
+  horizon.userData.noShadow = true;
   tiltGroup.add(horizon);
 
   // Swirling FBM Doppler-beamed Accretion Disk
@@ -483,12 +486,14 @@ export function createBlackholeWidget(ctx, initialCfg) {
   });
   const diskMesh = new THREE.Mesh(new THREE.RingGeometry(0.49, 1.48, 96, 8), diskMat);
   diskMesh.rotation.x = -Math.PI / 2;
+  diskMesh.userData.noShadow = true;
   tiltGroup.add(diskMesh);
 
   // Gravitational-lensing Einstein halo ring (tilted vertical arch behind horizon)
   const haloMat = diskMat.clone();
   const haloMesh = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.96, 80, 4), haloMat);
   haloMesh.rotation.y = 0.12;
+  haloMesh.userData.noShadow = true;
   tiltGroup.add(haloMesh);
 
   // Twin relativistic polar jets (brighten dramatically on donations)
@@ -531,7 +536,9 @@ export function createBlackholeWidget(ctx, initialCfg) {
   const topJet = new THREE.Mesh(jetGeo, jetMat);
   topJet.position.y = 0.94;
   topJet.rotation.x = Math.PI;
+  topJet.userData.noShadow = true;
   const botJet = new THREE.Mesh(jetGeo, jetMat);
+  botJet.userData.noShadow = true;
   botJet.position.y = -0.94;
   tiltGroup.add(topJet, botJet);
 
