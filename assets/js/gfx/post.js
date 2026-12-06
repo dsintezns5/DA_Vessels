@@ -158,6 +158,10 @@ export function createPostPipeline(THREE, renderer, quality) {
       uGrain: { value: 0.0 },
       uChroma: { value: 0.0 },
       uSharpen: { value: 0.0 },
+      // Diorama bokeh (enhanced pass): tilt-shift CoC — a sharp band across the
+      // widget's centre, spiral-blur falling off towards the top/bottom edges.
+      // Gives the "glass display case miniature" look for ~12 extra taps.
+      uDof: { value: 0.0 },
     },
     vertexShader: FULLSCREEN_VERT,
     fragmentShader: /* glsl */ `
@@ -179,6 +183,7 @@ export function createPostPipeline(THREE, renderer, quality) {
       uniform float uGrain;
       uniform float uChroma;
       uniform float uSharpen;
+      uniform float uDof;
 
       varying vec2 vUv;
 
@@ -230,6 +235,30 @@ export function createPostPipeline(THREE, renderer, quality) {
         return clamp(sqrt(gx * gx + gy * gy), 0.0, 1.0);
       }
 
+      // Tilt-shift diorama bokeh. The scene RT stores premultiplied RGBA, so a
+      // plain weighted average of neighbours is halo-free and the alpha stays
+      // composited correctly. 13 taps on a golden-angle spiral, radius driven
+      // by the vertical distance from the sharp focus band at uv.y ~ 0.52.
+      vec4 sampleSceneDOF(vec2 uv) {
+        vec4 c0 = texture2D(tScene, uv);
+        if (uDof < 0.02) return c0;
+        float d = abs(uv.y - 0.52);
+        float coc = smoothstep(0.12, 0.5, d) * uDof;
+        if (coc < 0.03) return c0;
+        float radius = coc * 9.0 * (uResolution.y / 900.0);
+        vec4 sum = c0;
+        float wsum = 1.0;
+        for (int i = 1; i <= 12; i++) {
+          float fi = float(i);
+          float r = sqrt(fi / 12.0) * radius;
+          float a = fi * 2.39996323; // golden angle
+          vec2 off = vec2(cos(a), sin(a)) * r / uResolution;
+          sum += texture2D(tScene, uv + off);
+          wsum += 1.0;
+        }
+        return sum / wsum;
+      }
+
       void main() {
         vec2 uv = vUv;
         vec2 pxCoord = vUv * uResolution;
@@ -247,7 +276,7 @@ export function createPostPipeline(THREE, renderer, quality) {
           uv = (grid * cellSize) / uResolution;
         }
 
-        vec4 scene = texture2D(tScene, uv);
+        vec4 scene = sampleSceneDOF(uv);
         vec3 bloom = sampleBloom(uv);
 
         // Tier A flavor: chromatic aberration (RGB split from screen centre)
@@ -426,6 +455,16 @@ export function createPostPipeline(THREE, renderer, quality) {
   }
 
   let lastCfg = null;
+  let dofOn = false;
+
+  function applyDofUniform(styleId) {
+    // Retro pixel/PS1 styles already quantise hard — a strong bokeh on top only
+    // muddies them, so the miniature blur is dialled way down there.
+    let amt = 0.85;
+    if (styleId === 'pixel' || styleId === 'ps1') amt = 0.4;
+    else if (styleId === 'toon' || styleId === 'clay') amt = 0.65;
+    compositeMat.uniforms.uDof.value = dofOn ? amt : 0.0;
+  }
 
   function applyConfig(cfg) {
     lastCfg = cfg;
@@ -458,11 +497,18 @@ export function createPostPipeline(THREE, renderer, quality) {
     compositeMat.uniforms.uVignette.value = vig * f;
     compositeMat.uniforms.uGrain.value = grain * f;
     compositeMat.uniforms.uChroma.value = chroma * f;
+    applyDofUniform(styleObj.id);
   }
 
   function setFlavor(on) {
     flavorOn = Boolean(on);
     if (lastCfg) applyConfig(lastCfg);
+  }
+
+  /** Diorama bokeh switch — inert until the enhanced pass turns it on. */
+  function setDof(on) {
+    dofOn = Boolean(on);
+    if (lastCfg) applyDofUniform((STYLE_MAP[lastCfg.style] || STYLE_MAP.cinematic).id);
   }
 
   function setSharpen(v) {
@@ -543,6 +589,7 @@ export function createPostPipeline(THREE, renderer, quality) {
     applyConfig,
     setOpacity,
     setFlavor,
+    setDof,
     setSharpen,
     render,
     dispose,

@@ -6,6 +6,7 @@ import { createStudioEnvironment } from './studio.js';
 import { createMaterialLibrary } from './materials.js';
 import { createPostPipeline } from './post.js';
 import { createCausticsPlane } from './caustics.js';
+import { createRimRig } from './rim.js';
 import * as physics from './physics.js';
 import * as profiles from './profiles.js';
 import * as liquid from './liquid.js';
@@ -63,6 +64,9 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
   let enhancedOn = enhanced;
   // Manual override from a compare bench (null = follow the quality preset)
   let enhancedManual = null;
+  // Fresnel rim-glow rig (enhanced pass): lazily injected into widget materials,
+  // recoloured from the active palette. Base sessions never touch their shaders.
+  const rims = createRimRig(THREE);
   let shadowCatcher = null;
   let caustics = null;
   if (enhanced) {
@@ -245,6 +249,7 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
     activeWidget = widgetDef.create(ctx, cfg);
     rootPivot.add(activeWidget.object3d);
     if (enhanced) applyWidgetShadowFlags(enhancedOn);
+    if (enhancedOn) rims.applyTo(activeWidget.object3d);
     activeWidget.setEnhanced?.(enhancedOn);
     if (caustics && cfg.palette) caustics.setColors(cfg.palette);
     if (cfg.palette) {
@@ -279,6 +284,7 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
 
     if (cfg.palette) {
       studio.setCoreLight(cfg.palette.glow || cfg.palette.liquid, 2.2);
+      rims.setColor(cfg.palette.glow || cfg.palette.liquid);
       if (caustics) caustics.setColors(cfg.palette);
     }
     if (forwardToWidget && activeWidget && typeof activeWidget.applyConfig === 'function') {
@@ -288,6 +294,12 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
 
   function triggerDonation(evt, power = 1.0) {
     donationFlash = 1;
+    // Hit-stop: freeze the simulation for a few frames on big donations so the
+    // impact has weight (classic juice trick). The camera shake keeps ringing —
+    // only the widget/world time pauses. Enhanced pass only.
+    if (enhancedOn && power >= 1.1) {
+      hitstopT = clamp(0.035 + power * 0.03, 0, 0.09);
+    }
     if (activeWidget && typeof activeWidget.donate === 'function') {
       activeWidget.donate(evt, power);
     }
@@ -333,6 +345,9 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
     if (!studioAlt) return;
     enhancedOn = Boolean(on);
     scene.environment = enhancedOn ? studioAlt.envMap : studio.envMap;
+    if (enhancedOn && activeWidget) rims.applyTo(activeWidget.object3d);
+    rims.setEnabled(enhancedOn);
+    post.setDof(enhancedOn);
     activeWidget?.setEnhanced?.(enhancedOn);
     post.setFlavor(enhancedOn);
     applyLightToggles(activeConfig);
@@ -372,6 +387,8 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
   let highFpsSeconds = 0;
   let currentFps = FPS_MAX;
   let disposed = false;
+  // Remaining hit-stop seconds (frozen simulation time after a heavy donation)
+  let hitstopT = 0;
 
   function tick(now) {
     if (disposed) return;
@@ -386,7 +403,15 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
     lastRenderNow = now;
 
     const dt = clamp(rawDt, 0.001, 0.05);
-    elapsed += dt;
+    // Hit-stop: world/simulation time freezes for a few frames after a heavy
+    // donation so the impact lands with weight. The camera shake keeps ringing
+    // (it IS the impact) and UI fades/orbit smoothing run on real dt.
+    let simDt = dt;
+    if (hitstopT > 0) {
+      hitstopT = Math.max(0, hitstopT - dt);
+      simDt = 0;
+    }
+    elapsed += simDt;
 
     // Adaptive FPS monitoring every 1 second.
     // Only meaningful while the limit is off (60 FPS): a deliberate 30/45 FPS cap is
@@ -453,14 +478,14 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
     const rotateSpeed = clamp(beh.rotateSpeed ?? 1.0, 0.1, 3.0);
 
     if (beh.autoRotate && !dragging) {
-      autoYaw += (0.75 * rotateSpeed + donateBoostVel) * dt;
+      autoYaw += (0.75 * rotateSpeed + donateBoostVel) * simDt;
     } else if (donateBoostVel > 0.001) {
-      autoYaw += donateBoostVel * dt;
+      autoYaw += donateBoostVel * simDt;
     }
     if (autoYaw > Math.PI * 200) {
       autoYaw %= Math.PI * 2;
     }
-    donateBoostVel *= Math.exp(-dt * 2.15);
+    donateBoostVel *= Math.exp(-simDt * 2.15);
     if (donateBoostVel < 0.001) donateBoostVel = 0;
 
     const spinDiff = spinTargetYaw - spinYaw;
@@ -469,8 +494,8 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
       const stiffness = omega * omega;
       const damping = 2 * 0.94 * omega;
       const acc = spinDiff * stiffness - spinVel * damping;
-      spinVel += acc * dt;
-      spinYaw += spinVel * dt;
+      spinVel += acc * simDt;
+      spinYaw += spinVel * simDt;
     } else if (spinTargetYaw !== 0 || spinYaw !== 0) {
       // Exact full 2π turn settled — wrap cleanly back to 0 to keep float precision crisp
       spinYaw = 0;
@@ -495,15 +520,18 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
     const spin01 = enhancedOn ? clamp(Math.abs(spinOmega) * 0.45, 0, 1) : 0;
     donationFlash *= Math.exp(-dt * 1.9);
 
-    // Camera impact shake
+    // Camera impact shake + subtle "breathing" drift (enhanced pass only):
+    // a slow lissajous wander so the frame feels alive even while idle.
     shake.step(dt);
-    camera.position.x = shake.offsetX;
-    camera.position.y = 0.12 + shake.offsetY;
+    const brX = enhancedOn ? Math.sin(elapsed * 0.21) * 0.03 + Math.sin(elapsed * 0.077 + 2.1) * 0.018 : 0;
+    const brY = enhancedOn ? Math.sin(elapsed * 0.17 + 1.3) * 0.022 : 0;
+    camera.position.x = shake.offsetX + brX;
+    camera.position.y = 0.12 + shake.offsetY + brY;
     camera.lookAt(0, 0, 0);
     camera.rotation.z += shake.roll;
 
     if (activeWidget && typeof activeWidget.update === 'function') {
-      activeWidget.update(dt, elapsed, { spinVel: spinOmega, spin01 });
+      activeWidget.update(simDt, elapsed, { spinVel: spinOmega, spin01 });
     }
 
     // FSR-style sharpen scales with how far resolution is currently scaled down
