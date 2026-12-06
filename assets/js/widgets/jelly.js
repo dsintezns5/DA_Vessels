@@ -40,9 +40,11 @@ export function createJellyWidget(ctx, initialCfg) {
 
   const root = new THREE.Group();
   // Frame budget: the bell stretches on the donate release (up to sy 1.4), and at 0.58 that
-  // pushed the apex just past the top of the camera frame. 0.50 keeps the whole widget,
-  // including the elastic overshoot, inside ±1.79.
-  root.position.y = 0.50;
+  // pushed the apex just past the top of the camera frame. Lowered from 0.50 to 0.15 because
+  // the widget floated well above every other sign (peers sit at -0.40..0.12) — even with the
+  // elastic overshoot the apex stays inside the frame and the tentacle tips (~-0.42) keep a
+  // meter of clearance over the shadow catcher at -1.55.
+  root.position.y = 0.15;
   const pivot = new THREE.Group();
   root.add(pivot);
 
