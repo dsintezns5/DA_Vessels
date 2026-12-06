@@ -31,6 +31,7 @@ import { createPearlWidget } from './pearl.js';
 import { createAnemoneWidget } from './anemone.js';
 import { createJellyWidget } from './jelly.js';
 import { createDigits67Widget } from './numbers.js';
+import { createCatWidget } from './cat.js';
 
 export const WIDGET_CATEGORIES = [
   { id: 'all', label: 'Все формы' },
@@ -319,6 +320,21 @@ export const WIDGETS = [
       shower: { type: 'range', min: 0.2, max: 1.0, step: 0.01, label: 'Монеток при донате', def: 0.8 },
     },
     create: createCoinJarWidget,
+  },
+  {
+    id: 'cat',
+    category: 'cozy',
+    icon: '🐱',
+    title: 'Котик манэки-нэко',
+    hint: 'Фарфоровый котик-манэки-нэко: машет поднятой лапой на донат, колокольчик звенит, ушки подёргиваются',
+    tags: ['IRL', 'фарфор', 'талисман'],
+    defaultPalette: { liquid: '#dc2626', glow: '#fcd34d', glass: '#f6f2ea', accent: '#eab308' },
+    schema: {
+      waveSpeed: { type: 'range', min: 0.4, max: 2.5, step: 0.05, label: 'Скорость махания', def: 1.0 },
+      collar: { type: 'toggle', label: 'Ошейник с колокольчиком', def: true },
+      glow: { type: 'range', min: 0.2, max: 1.2, step: 0.01, label: 'Тёплое свечение', def: 0.7 },
+    },
+    create: createCatWidget,
   },
 
   /* ==================== NEW: FANTASY / RPG / MAGIC (3) ==================== */

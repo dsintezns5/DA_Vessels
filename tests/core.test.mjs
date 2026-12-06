@@ -313,8 +313,8 @@ test('api: uses X-DA-Token immediately for built-in relay and falls back on stri
   }
 });
 
-test('widgets registry: all 25 widgets have unique ids/icons, valid categories, palettes, schemas, and codec round-trip', async () => {
-  assert.equal(WIDGETS.length, 25);
+test('widgets registry: all 26 widgets have unique ids/icons, valid categories, palettes, schemas, and codec round-trip', async () => {
+  assert.equal(WIDGETS.length, 26);
   const validCats = new Set(WIDGET_CATEGORIES.map((c) => c.id).filter((id) => id !== 'all'));
   const seenIds = new Set();
   const seenIcons = new Set();
@@ -347,7 +347,7 @@ test('widgets registry: all 25 widgets have unique ids/icons, valid categories, 
   }
 });
 
-test('widgets headless Three.js smoke test: all 25 widgets mount, update, handle donations, and dispose cleanly', () => {
+test('widgets headless Three.js smoke test: all 26 widgets mount, update, handle donations, and dispose cleanly', () => {
   const prevWindow = globalThis.window;
   const prevDocument = globalThis.document;
   globalThis.window = { devicePixelRatio: 1 };
