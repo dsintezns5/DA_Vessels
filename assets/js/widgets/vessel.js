@@ -445,10 +445,14 @@ export function createPotionWidget(ctx, initialCfg) {
   }
 
   /** Quality-compare gate: arcane liquid upgrade (filaments, sparks, runes, film). */
+  let magicOn = null;
   function setEnhanced(on) {
-    liq.setMagic(Boolean(on));
+    on = Boolean(on);
+    if (magicOn === on) return; // avoid shader recompiles on redundant applyConfig calls
+    magicOn = on;
+    liq.setMagic(on);
     for (const m of [corkMat, collarMat, sealMat]) {
-      m.vertexColors = Boolean(on);
+      m.vertexColors = on;
       m.needsUpdate = true;
     }
   }

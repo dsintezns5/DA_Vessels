@@ -61,6 +61,8 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
   // The catcher is a ShadowMaterial plane — invisible except for received
   // shadows, so it composites cleanly over any stream background.
   let enhancedOn = enhanced;
+  // Manual override from a compare bench (null = follow the quality preset)
+  let enhancedManual = null;
   let shadowCatcher = null;
   let caustics = null;
   if (enhanced) {
@@ -255,6 +257,12 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
       post.applyQuality(currentQuality);
       updateSize();
     }
+    // Auto-gate the enhanced pass by quality preset unless a bench overrides it:
+    // «Лёгкое» keeps weak stream PCs on the classic look, medium/ultra get the
+    // full pass (shadows, caustics, arcane liquid, post flavor).
+    if (studioAlt) {
+      applyEnhanced(enhancedManual !== null ? enhancedManual : nextQuality.id !== 'low');
+    }
     post.applyConfig(cfg);
     studio.setStyleTuning(cfg.style);
 
@@ -316,16 +324,22 @@ export function createEngine(canvas, { interactive = false, onStats = null, enha
    * the base and enriched studio bakes and switches the shadow rig on/off.
    * Both bakes exist from startup — toggling costs one texture bind + one pass.
    */
-  function setEnhanced(on) {
+  function applyEnhanced(on) {
     if (!studioAlt) return;
     enhancedOn = Boolean(on);
     scene.environment = enhancedOn ? studioAlt.envMap : studio.envMap;
     studio.lights.keyLight.castShadow = enhancedOn;
     if (shadowCatcher) shadowCatcher.visible = enhancedOn;
     applyWidgetShadowFlags(enhancedOn);
-    activeWidget.setEnhanced?.(enhancedOn);
+    // mountWidget() calls applyConfig() before the widget exists — stay null-safe
+    activeWidget?.setEnhanced?.(enhancedOn);
     if (caustics) caustics.mesh.visible = enhancedOn;
     post.setFlavor(enhancedOn);
+  }
+
+  function setEnhanced(on) {
+    enhancedManual = Boolean(on);
+    applyEnhanced(enhancedManual);
   }
 
   // Main RAF loop + frame-rate limiter + Adaptive FPS monitor

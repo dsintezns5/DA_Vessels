@@ -64,6 +64,7 @@ async function initOverlay() {
   try {
     engine = createEngine(canvas, {
       interactive: false,
+      enhanced: true,
       onStats: (st) => {
         lastStats = st;
         renderDebugHud();

@@ -168,6 +168,7 @@ async function initConfigurator() {
   try {
     engine = createEngine(canvas, {
       interactive: true,
+      enhanced: true,
       onStats: (st) => {
         if (fpsBadge) {
           const limited = st.targetFps && st.targetFps < FPS_MAX;
