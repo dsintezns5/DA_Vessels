@@ -75,6 +75,12 @@ export function createLiquidVolume(THREE, profile, {
     uAbsorption: { value: absorption },
     uGlowIntensity: { value: glowIntensity },
     uFlash: { value: 0 },
+    // Arcane upgrade gate (quality-compare builds): 0 = classic look,
+    // 1 = vortex filaments, rising sparks, rune circles, thin-film sheen.
+    uMagic: { value: 0 },
+    // Rotational liquid physics: 0..1 — surface climbs the walls and twists
+    // (centrifugal vortex) while the flask spins; filaments speed up with it.
+    uSpin: { value: 0 },
     uColorDeep: { value: new THREE.Color(liquidColor) },
     uColorGlow: { value: new THREE.Color(glowColor) },
     uColorAccent: { value: new THREE.Color(accentColor) },
@@ -125,6 +131,8 @@ export function createLiquidVolume(THREE, profile, {
       uniform float uAbsorption;
       uniform float uGlowIntensity;
       uniform float uFlash;
+      uniform float uMagic;
+      uniform float uSpin;
       uniform vec3 uColorDeep;
       uniform vec3 uColorGlow;
       uniform vec3 uColorAccent;
@@ -205,6 +213,40 @@ export function createLiquidVolume(THREE, profile, {
         float flashWave = exp(-(flashDy * flashDy));
         col += mix(uColorGlow, uColorAccent, 0.5) * uFlash * (0.45 + 0.95 * flashWave);
 
+        // ── Arcane upgrade (uMagic): vortex filaments + rising sparks ─────────
+        // Twisted, rising sample coordinates make the eddies climb the flask.
+        if (uMagic > 0.5) {
+          float tw = uTime * (0.85 + uSpin * 1.6) + vLocalPos.y * 2.2;
+          float ctw = cos(tw);
+          float stw = sin(tw);
+          vec3 vp = vec3(
+            ctw * vLocalPos.x - stw * vLocalPos.z,
+            vLocalPos.y - uTime * 0.22,
+            stw * vLocalPos.x + ctw * vLocalPos.z
+          );
+
+          // Ridged noise → thin bright filaments winding through the volume
+          float rn1 = 1.0 - abs(gyroid(vp * 4.6));
+          float filament = pow(clamp(rn1, 0.0, 1.0), 6.0);
+          float rn2 = 1.0 - abs(gyroid(vp * 9.3 + vec3(0.0, uTime * 0.5, 0.0)));
+          filament += pow(clamp(rn2, 0.0, 1.0), 8.0) * 0.6;
+          // Filaments read strongest through the fat middle of the volume
+          float coreMask = smoothstep(0.05, 0.55, ndv);
+          col += mix(uColorGlow, uColorAccent, 0.5) * filament * coreMask * (0.7 + uFlash * 1.3);
+
+          // Rising bioluminescent sparks: crisp high-frequency cells drifting up
+          float cells = gyroid(vp * 14.0 + vec3(0.0, -uTime * 1.6, 0.0));
+          float sparks = pow(clamp(cells, 0.0, 1.0), 14.0);
+          col += uColorAccent * sparks * (0.55 + uFlash * 1.8);
+
+          // Breathing inner glow — the potion feels alive between donations
+          col += uColorGlow * (0.06 + 0.05 * sin(uTime * 1.7)) * uGlowIntensity;
+
+          // Halo ring hugging the liquid line — the magic reads from any angle
+          float halo = smoothstep(0.10, 0.0, abs(vLocalPos.y - (surfY - 0.02)));
+          col += mix(uColorGlow, uColorAccent, 0.4) * halo * (0.5 + uFlash * 1.0);
+        }
+
         // If viewing inner back-wall through the top neck, brighten subtly so liquid looks glowing inside
         if (!gl_FrontFacing) {
           col = mix(col, uColorGlow * 1.1 + uColorDeep * 0.45, 0.32);
@@ -262,6 +304,8 @@ export function createLiquidVolume(THREE, profile, {
       uniform float uRippleAmp;
       uniform float uRipplePhase;
       uniform float uViscosity;
+      uniform float uFlash;
+      uniform float uSpin;
       uniform sampler2D uProfileLUT;
 
       varying vec3 vWorldPos;
@@ -269,6 +313,7 @@ export function createLiquidVolume(THREE, profile, {
       varying vec3 vViewDir;
       varying float vRadial;
       varying float vWaveH;
+      varying float vAngle;
 
       ${SHARED_WAVE_GLSL}
 
@@ -280,7 +325,14 @@ export function createLiquidVolume(THREE, profile, {
       void main() {
         float rNorm = uv.x;
         float angle = uv.y;
-        vec2 dir = vec2(cos(angle), sin(angle));
+        // Arcane vortex: a donation flash twists the surface into a whirlpool
+        // (differential twist — the centre spins faster than the rim); uSpin adds
+        // a continuous centrifugal swirl while the flask is rotating
+        float swirlA =
+          uFlash * 1.35 * (1.0 - rNorm * 0.65) + uSpin * 2.2 * (1.0 - rNorm * 0.5);
+        float sa = angle + swirlA;
+        vec2 dir = vec2(cos(sa), sin(sa));
+        vAngle = angle;
 
         // 2-step fixed-point solve so perimeter sits EXACTLY on the curved inner wall r(y)
         float R = sampleRadius(uLevelY);
@@ -292,7 +344,9 @@ export function createLiquidVolume(THREE, profile, {
 
         // Capillary upward meniscus curve right where liquid clings to glass
         float meniscusLift = pow(max(rNorm, 0.0001), 5.0) * mix(0.032, 0.048, uViscosity);
-        vec3 localP = vec3(xz.x, y + meniscusLift, xz.y);
+        // Centrifugal paraboloid: a spinning liquid climbs the vessel walls
+        float spinRise = uSpin * 0.16 * (rNorm * rNorm - 0.25);
+        vec3 localP = vec3(xz.x, y + meniscusLift + spinRise, xz.y);
 
         // Analytical finite-difference normal for crisp specular ripples
         float eps = 0.02;
@@ -314,6 +368,7 @@ export function createLiquidVolume(THREE, profile, {
       uniform float uTime;
       uniform float uGlowIntensity;
       uniform float uFlash;
+      uniform float uMagic;
       uniform float uViscosity;
       uniform float uSwirlAmount;
       uniform vec3 uColorDeep;
@@ -325,6 +380,7 @@ export function createLiquidVolume(THREE, profile, {
       varying vec3 vViewDir;
       varying float vRadial;
       varying float vWaveH;
+      varying float vAngle;
 
       void main() {
         vec3 N = normalize(vWorldNormal);
@@ -349,6 +405,24 @@ export function createLiquidVolume(THREE, profile, {
         base += uColorGlow * (fres * 0.65 + foamRing * 0.55) * uGlowIntensity;
         base += vec3(1.0, 0.98, 0.94) * (spec1 * 1.45 + spec2 * 0.55);
         base += mix(uColorGlow, uColorAccent, 0.45) * uFlash * 0.75;
+
+        // ── Arcane upgrade (uMagic): rune circles + thin-film sheen ───────────
+        if (uMagic > 0.5) {
+          float a = vAngle;
+          // Two counter-rotating rings of glyph ticks + a faint glow band between
+          float ring1 = smoothstep(0.055, 0.0, abs(vRadial - 0.62) - 0.012);
+          float ring2 = smoothstep(0.045, 0.0, abs(vRadial - 0.80) - 0.010);
+          float ticks1 = pow(abs(sin(a * 9.0 + uTime * 0.55)), 10.0);
+          float ticks2 = pow(abs(sin(a * 14.0 - uTime * 0.40)), 12.0);
+          float glyphs = ring1 * ticks1 + ring2 * ticks2 * 0.8;
+          float band = smoothstep(0.16, 0.0, abs(vRadial - 0.71)) * 0.30;
+          vec3 runeCol = mix(uColorAccent, uColorGlow, 0.45 + 0.55 * sin(uTime * 0.8 + a * 2.0));
+          base += runeCol * (glyphs * 1.5 + band) * (0.75 + uFlash * 1.2);
+
+          // Thin-film interference sheen — an oil-slick rainbow on the meniscus
+          vec3 film = 0.5 + 0.5 * cos(6.28318 * (fres * 1.8 + vec3(0.0, 0.33, 0.67)) + uTime * 0.35);
+          base += film * fres * uColorGlow * 0.55;
+        }
 
         gl_FragColor = vec4(base, 1.0);
       }
@@ -375,6 +449,11 @@ export function createLiquidVolume(THREE, profile, {
     if (accent) sharedUniforms.uColorAccent.value.set(accent);
   }
 
+  /** Arcane upgrade gate (quality-compare builds): filaments, sparks, runes, film. */
+  function setMagic(on) {
+    sharedUniforms.uMagic.value = on ? 1 : 0;
+  }
+
   function update({ time, tiltX, tiltZ, rippleAmp, ripplePhase, swirlBoost = 0, flash = 0 }) {
     sharedUniforms.uTime.value = time;
     sharedUniforms.uTilt.value.set(tiltX, tiltZ);
@@ -399,6 +478,7 @@ export function createLiquidVolume(THREE, profile, {
     uniforms: sharedUniforms,
     setFill,
     setColors,
+    setMagic,
     update,
     dispose,
   };

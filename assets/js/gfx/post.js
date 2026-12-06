@@ -25,6 +25,7 @@ export function createPostPipeline(THREE, renderer, quality) {
   let width = 512;
   let height = 512;
   let bloomLevels = quality.bloomLevels || 3;
+  let flavorOn = false;
 
   function makeRT(w, h, samples = 0) {
     return new THREE.WebGLRenderTarget(Math.max(2, w), Math.max(2, h), {
@@ -151,6 +152,12 @@ export function createPostPipeline(THREE, renderer, quality) {
       uTime: { value: 0.0 },
       uExposure: { value: 1.06 },
       uOpacity: { value: 1.0 },
+      // Tier A flavor pass (quality-compare builds): per-style vignette/grain/
+      // chromatic aberration + FSR-style sharpen when resolution is scaled down
+      uVignette: { value: 0.0 },
+      uGrain: { value: 0.0 },
+      uChroma: { value: 0.0 },
+      uSharpen: { value: 0.0 },
     },
     vertexShader: FULLSCREEN_VERT,
     fragmentShader: /* glsl */ `
@@ -168,6 +175,10 @@ export function createPostPipeline(THREE, renderer, quality) {
       uniform float uTime;
       uniform float uExposure;
       uniform float uOpacity;
+      uniform float uVignette;
+      uniform float uGrain;
+      uniform float uChroma;
+      uniform float uSharpen;
 
       varying vec2 vUv;
 
@@ -238,6 +249,23 @@ export function createPostPipeline(THREE, renderer, quality) {
 
         vec4 scene = texture2D(tScene, uv);
         vec3 bloom = sampleBloom(uv);
+
+        // Tier A flavor: chromatic aberration (RGB split from screen centre)
+        if (uChroma > 0.001) {
+          vec2 cdir = (uv - 0.5) * uChroma * 0.012;
+          scene.r = texture2D(tScene, uv + cdir).r;
+          scene.b = texture2D(tScene, uv - cdir).b;
+        }
+        // FSR-style unsharp mask: recovers crispness when the scene was rendered
+        // below native resolution (dynamic quality scaling on weak stream PCs)
+        if (uSharpen > 0.001) {
+          vec2 tx = 1.0 / uResolution;
+          vec3 bl = texture2D(tScene, uv - vec2(tx.x, 0.0)).rgb;
+          bl += texture2D(tScene, uv + vec2(tx.x, 0.0)).rgb;
+          bl += texture2D(tScene, uv - vec2(0.0, tx.y)).rgb;
+          bl += texture2D(tScene, uv + vec2(0.0, tx.y)).rgb;
+          scene.rgb = max(vec3(0.0), scene.rgb + (scene.rgb - bl * 0.25) * uSharpen);
+        }
 
         // Style-specific bloom & chromatic boost
         float bloomMult = uBloomStrength;
@@ -351,6 +379,17 @@ export function createPostPipeline(THREE, renderer, quality) {
           srgb = pow(max(srgb, vec3(0.0001)), vec3(0.94));
         }
 
+        // Tier A flavor: per-style vignette + animated film grain
+        if (uVignette > 0.001) {
+          float vig = smoothstep(1.15, 0.40, length(vUv - 0.5) * 1.55);
+          srgb *= mix(1.0, vig, uVignette);
+        }
+        if (uGrain > 0.001) {
+          float g = fract(sin(dot(vUv * uResolution + vec2(uTime * 61.7, uTime * 45.3),
+            vec2(12.9898, 78.233))) * 43758.5453);
+          srgb += (g - 0.5) * uGrain;
+        }
+
         outA *= uOpacity;
         // Output premultiplied sRGB for halo-free compositing in Chrome and OBS CEF
         gl_FragColor = vec4(srgb * outA, outA);
@@ -386,13 +425,48 @@ export function createPostPipeline(THREE, renderer, quality) {
     }
   }
 
+  let lastCfg = null;
+
   function applyConfig(cfg) {
+    lastCfg = cfg;
     const styleObj = STYLE_MAP[cfg.style] || STYLE_MAP.cinematic;
     compositeMat.uniforms.uStyleMode.value = styleObj.modeIndex;
     compositeMat.uniforms.uBloomStrength.value = clamp(cfg.fx.bloom, 0, 2);
     compositeMat.uniforms.uPixelScale.value = clamp(cfg.fx.pixelScale, 2, 16);
     compositeMat.uniforms.uOutline.value = clamp(cfg.fx.outline, 0, 1);
     compositeMat.uniforms.uDither.value = clamp(cfg.fx.dither, 0, 1);
+
+    // Tier A flavor amounts are per-style and only live while the quality-compare
+    // "enhanced" flag is on, so the base look stays pixel-identical to today.
+    const f = flavorOn ? 1 : 0;
+    let vig = 0.12;
+    let grain = 0.0;
+    let chroma = 0.0;
+    if (styleObj.id === 'neon') {
+      vig = 0.30;
+      grain = 0.045;
+      chroma = 0.55;
+    } else if (styleObj.id === 'ps1') {
+      vig = 0.22;
+      grain = 0.09;
+      chroma = 0.10;
+    } else if (styleObj.id === 'cinematic') {
+      vig = 0.20;
+      grain = 0.028;
+      chroma = 0.08;
+    }
+    compositeMat.uniforms.uVignette.value = vig * f;
+    compositeMat.uniforms.uGrain.value = grain * f;
+    compositeMat.uniforms.uChroma.value = chroma * f;
+  }
+
+  function setFlavor(on) {
+    flavorOn = Boolean(on);
+    if (lastCfg) applyConfig(lastCfg);
+  }
+
+  function setSharpen(v) {
+    compositeMat.uniforms.uSharpen.value = clamp(v, 0, 0.5);
   }
 
   function setOpacity(a) {
@@ -468,6 +542,8 @@ export function createPostPipeline(THREE, renderer, quality) {
     applyQuality,
     applyConfig,
     setOpacity,
+    setFlavor,
+    setSharpen,
     render,
     dispose,
   };

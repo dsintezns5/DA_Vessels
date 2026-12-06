@@ -5,6 +5,7 @@ import { createFramePacer } from '../core/fps.js';
 import { createStudioEnvironment } from './studio.js';
 import { createMaterialLibrary } from './materials.js';
 import { createPostPipeline } from './post.js';
+import { createCausticsPlane } from './caustics.js';
 import * as physics from './physics.js';
 import * as profiles from './profiles.js';
 import * as liquid from './liquid.js';
@@ -25,7 +26,7 @@ export function checkWebGL2Support() {
  * Core 3D Engine shared identically by the Configurator (`index.html`)
  * and the OBS Browser Source Overlay (`widget.html`).
  */
-export function createEngine(canvas, { interactive = false, onStats = null } = {}) {
+export function createEngine(canvas, { interactive = false, onStats = null, enhanced = false } = {}) {
   if (!checkWebGL2Support()) {
     throw new Error(
       'WebGL2 недоступен в этом браузере/OBS. Включите аппаратное ускорение браузера в настройках OBS Studio.'
@@ -50,8 +51,52 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
   camera.lookAt(0, 0, 0);
 
   const studio = createStudioEnvironment(THREE, renderer);
+  // Optional richer PMREM bake for quality-compare builds (free at runtime:
+  // baked once at startup, swapped per material env at toggle time).
+  const studioAlt = enhanced ? createStudioEnvironment(THREE, renderer, { enriched: true }) : null;
   scene.environment = studio.envMap;
   scene.add(studio.lightGroup);
+
+  // Optional soft-shadow rig: one extra depth pass, only paid while enabled.
+  // The catcher is a ShadowMaterial plane — invisible except for received
+  // shadows, so it composites cleanly over any stream background.
+  let enhancedOn = enhanced;
+  let shadowCatcher = null;
+  let caustics = null;
+  if (enhanced) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const keyLight = studio.lights.keyLight;
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.left = -3.4;
+    keyLight.shadow.camera.right = 3.4;
+    keyLight.shadow.camera.top = 3.4;
+    keyLight.shadow.camera.bottom = -3.4;
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 26;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.025;
+    shadowCatcher = new THREE.Mesh(
+      new THREE.PlaneGeometry(6, 5),
+      new THREE.ShadowMaterial({ opacity: 0.4 })
+    );
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.y = -1.55;
+    shadowCatcher.receiveShadow = true;
+    scene.add(shadowCatcher);
+
+    // Tier A: focused-light pool under the vessel (additive, alpha-clean)
+    caustics = createCausticsPlane(THREE);
+    scene.add(caustics.mesh);
+  }
+
+  function applyWidgetShadowFlags(on) {
+    if (!activeWidget) return;
+    activeWidget.object3d.traverse((o) => {
+      if (o.isMesh) o.castShadow = on;
+    });
+  }
 
   const materials = createMaterialLibrary(THREE);
   const rootPivot = new THREE.Group();
@@ -78,6 +123,11 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
   let spinTargetYaw = 0;
   let spinVel = 0;
   let donateBoostVel = 0;
+  // Rotational liquid physics: smoothed angular velocity of the whole pivot,
+  // fed to widgets as extra.spin01 (0..1) so liquid can vortex while spinning
+  let prevYaw = 0;
+  let spinOmega = 0;
+  let donationFlash = 0;
   let dragging = false;
   let lastPtrX = 0;
   let lastPtrY = 0;
@@ -187,6 +237,9 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
     const ctx = buildWidgetContext();
     activeWidget = widgetDef.create(ctx, cfg);
     rootPivot.add(activeWidget.object3d);
+    if (enhanced) applyWidgetShadowFlags(enhancedOn);
+    activeWidget.setEnhanced?.(enhancedOn);
+    if (caustics && cfg.palette) caustics.setColors(cfg.palette);
     if (cfg.palette) {
       studio.setCoreLight(cfg.palette.glow || cfg.palette.liquid, 2.2);
     }
@@ -213,6 +266,7 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
 
     if (cfg.palette) {
       studio.setCoreLight(cfg.palette.glow || cfg.palette.liquid, 2.2);
+      if (caustics) caustics.setColors(cfg.palette);
     }
     if (forwardToWidget && activeWidget && typeof activeWidget.applyConfig === 'function') {
       activeWidget.applyConfig(cfg);
@@ -220,6 +274,7 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
   }
 
   function triggerDonation(evt, power = 1.0) {
+    donationFlash = 1;
     if (activeWidget && typeof activeWidget.donate === 'function') {
       activeWidget.donate(evt, power);
     }
@@ -254,6 +309,23 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
 
   function setVisible(isVisible) {
     targetVisibilityOpacity = isVisible ? 1.0 : 0.0;
+  }
+
+  /**
+   * Quality-compare toggle (enhanced builds only): swaps the scene IBL between
+   * the base and enriched studio bakes and switches the shadow rig on/off.
+   * Both bakes exist from startup — toggling costs one texture bind + one pass.
+   */
+  function setEnhanced(on) {
+    if (!studioAlt) return;
+    enhancedOn = Boolean(on);
+    scene.environment = enhancedOn ? studioAlt.envMap : studio.envMap;
+    studio.lights.keyLight.castShadow = enhancedOn;
+    if (shadowCatcher) shadowCatcher.visible = enhancedOn;
+    applyWidgetShadowFlags(enhancedOn);
+    activeWidget.setEnhanced?.(enhancedOn);
+    if (caustics) caustics.mesh.visible = enhancedOn;
+    post.setFlavor(enhancedOn);
   }
 
   // Main RAF loop + frame-rate limiter + Adaptive FPS monitor
@@ -382,6 +454,16 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
     rootPivot.rotation.x = orbitPitch;
     rootPivot.updateMatrixWorld(true);
 
+    // Smoothed pivot angular velocity → liquid vortex / caustics spin
+    const yawNow = orbitYaw + autoYaw + spinYaw;
+    const omegaRaw = (yawNow - prevYaw) / Math.max(dt, 1e-4);
+    prevYaw = yawNow;
+    spinOmega += (clamp(omegaRaw, -8, 8) - spinOmega) * Math.min(1, dt * 6);
+    // Rotational liquid physics belongs to the enhanced quality pass:
+    // base mode must stay byte-identical to the previous release
+    const spin01 = enhancedOn ? clamp(Math.abs(spinOmega) * 0.45, 0, 1) : 0;
+    donationFlash *= Math.exp(-dt * 1.9);
+
     // Camera impact shake
     shake.step(dt);
     camera.position.x = shake.offsetX;
@@ -390,7 +472,14 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
     camera.rotation.z += shake.roll;
 
     if (activeWidget && typeof activeWidget.update === 'function') {
-      activeWidget.update(dt, elapsed);
+      activeWidget.update(dt, elapsed, { spinVel: spinOmega, spin01 });
+    }
+
+    // FSR-style sharpen scales with how far resolution is currently scaled down
+    const resNow = currentQuality.resScale * dynamicResScale;
+    post.setSharpen(enhancedOn ? clamp((1 - resNow) * 1.6 + 0.1, 0, 0.45) : 0);
+    if (caustics && caustics.mesh.visible) {
+      caustics.update(elapsed, donationFlash, spin01);
     }
 
     post.render(scene, camera, elapsed);
@@ -425,6 +514,11 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
       activeWidget.dispose?.();
       activeWidget = null;
     }
+    if (shadowCatcher) {
+      shadowCatcher.geometry.dispose();
+      shadowCatcher.material.dispose();
+    }
+    if (caustics) caustics.dispose();
     post.dispose();
     studio.dispose();
     materials.dispose();
@@ -446,5 +540,8 @@ export function createEngine(canvas, { interactive = false, onStats = null } = {
     getTargetFps: () => pacer.fps,
     /** Applies a new frame-rate limit immediately without remounting the widget. */
     setTargetFps: (fps) => pacer.setFps(fps),
+    /** Quality-compare toggle (enhanced builds): base ↔ enriched studio + shadows. */
+    setEnhanced,
+    isEnhanced: () => enhancedOn,
   };
 }

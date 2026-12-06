@@ -1,4 +1,5 @@
 import { VESSEL_PROFILES, buildLathePoints, sampleInnerRadius } from '../gfx/profiles.js';
+import { bakeVertexAO } from '../gfx/geometry.js';
 import { clamp, lerp } from '../core/format.js';
 
 function hexToRgbArray(THREE, hex) {
@@ -231,6 +232,14 @@ export function createPotionWidget(ctx, initialCfg) {
   corkPivot.add(corkMesh);
   bodyPivot.add(corkPivot);
 
+  // Tier A: bake contact-shadow AO + worn-edge highlights into vertex colors.
+  // Toggled through material.vertexColors in setEnhanced(), so the base look
+  // stays pixel-identical and the bake itself costs nothing at runtime.
+  bakeVertexAO(THREE, corkMesh.geometry, { aoStrength: 0.7, wearStrength: 0.5 });
+  bakeVertexAO(THREE, collarRing.geometry, { aoStrength: 0.5, wearStrength: 0.8 });
+  bakeVertexAO(THREE, collarRing2.geometry, { aoStrength: 0.5, wearStrength: 0.8 });
+  bakeVertexAO(THREE, sealDisk.geometry, { aoStrength: 0.6, wearStrength: 0.6 });
+
   // Inner sloshing arcane liquid
   const liq = liquid.createLiquidVolume(THREE, profile, {
     liquidColor: cfg.palette.liquid,
@@ -273,6 +282,7 @@ export function createPotionWidget(ctx, initialCfg) {
   let goalLevel = null;
   let bubbleAccum = 0;
   let moteAccum = 0;
+  let prevSpin01 = 0;
 
   function applyConfig(nextCfg) {
     cfg = nextCfg;
@@ -341,10 +351,19 @@ export function createPotionWidget(ctx, initialCfg) {
     spawnSparkleBurst(Math.round(16 + power * 24), power);
   }
 
-  function update(dt, t) {
+  function update(dt, t, extra = {}) {
     const idle = cfg.behavior.idle !== false;
     surgeOffset *= Math.exp(-dt * 0.65);
     flashEnergy *= Math.exp(-dt * 1.9);
+
+    // Rotational liquid physics: the surface vortex follows the pivot's spin,
+    // and a sharp orbit flick kicks the slosh pendulum like a real jolt
+    const spin01 = extra.spin01 ?? 0;
+    const spinJump = Math.abs(spin01 - prevSpin01);
+    if (spinJump > 0.22) slosh.impulse(spinJump * 0.9);
+    prevSpin01 = spin01;
+    const spinU = liq.uniforms.uSpin;
+    spinU.value += (spin01 - spinU.value) * Math.min(1, dt * 4);
 
     const baseFill = goalLevel !== null ? goalLevel : (cfg.params.fill ?? 0.48);
     levelSpring.setTarget(clamp(baseFill + surgeOffset, 0.06, 0.95));
@@ -425,7 +444,16 @@ export function createPotionWidget(ctx, initialCfg) {
     disposeObjectTree(root);
   }
 
-  return { object3d: root, update, donate, setLevel, applyConfig, dispose };
+  /** Quality-compare gate: arcane liquid upgrade (filaments, sparks, runes, film). */
+  function setEnhanced(on) {
+    liq.setMagic(Boolean(on));
+    for (const m of [corkMat, collarMat, sealMat]) {
+      m.vertexColors = Boolean(on);
+      m.needsUpdate = true;
+    }
+  }
+
+  return { object3d: root, update, donate, setLevel, applyConfig, setEnhanced, dispose };
 }
 
 /**

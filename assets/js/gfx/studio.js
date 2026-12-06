@@ -3,8 +3,14 @@
  * Zero external `.hdr` downloads — builds high-dynamic-range studio softboxes,
  * cool/warm rim strips, and crisp specular catchlights so glass, syrup, metal,
  * and crystal look genuinely photorealistic offline on GitHub Pages.
+ *
+ * `options.enriched: true` adds a second ring of photographic panels (front
+ * fills, razor strip catchlights, sky corners, hard sparkle). Every panel is
+ * baked ONCE into the PMREM environment map at startup, so the richer lighting
+ * costs zero runtime FPS — it only makes glass/metal reflections denser.
  */
-export function createStudioEnvironment(THREE, renderer) {
+export function createStudioEnvironment(THREE, renderer, options = {}) {
+  const enriched = Boolean(options && options.enriched);
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
@@ -64,6 +70,31 @@ export function createStudioEnvironment(THREE, renderer) {
   addLightPanel(1.0, 2.2, 0xfff1d6, 9.0, [5.6, 3.2, 6.2]);
   // Subtle lower bounce fill so glass bottoms don't turn dark
   addLightPanel(10.0, 10.0, 0x7c8cb8, 0.9, [0, -8.0, 2.0]);
+
+  if (enriched) {
+    // ── Enriched photographic setup (opt-in via options.enriched) ─────────────
+    // Baked once into the PMREM map → free at runtime. Goal: denser, more
+    // "photographed" reflections — extra catchlights in glass, softer frontal
+    // modelling on ceramics/velvet, cool/warm sky corners for colour richness.
+
+    // Large frontal fills — give bodies (vase, velvet, knot) a soft frontal glow
+    addLightPanel(11.0, 5.5, 0xf2f7ff, 2.4, [-6.8, 2.2, 8.6]);
+    addLightPanel(11.0, 5.5, 0xfff3e2, 2.1, [7.2, 1.2, 8.2]);
+
+    // Razor-thin back strips → the signature double catchlight in blown glass
+    addLightPanel(0.8, 9.5, 0xffffff, 15.0, [-3.4, 3.6, -8.0]);
+    addLightPanel(0.8, 9.5, 0xffeeda, 12.0, [3.8, 2.8, -7.6]);
+
+    // Low frontal bounce strip — lifts vessel bases off the dark
+    addLightPanel(3.2, 1.1, 0xcfe6ff, 8.0, [0, -3.6, 6.8]);
+
+    // Cool / warm sky corners — subtle colour separation in reflections
+    addLightPanel(5.5, 5.5, 0x93b8ff, 1.7, [-10.5, 5.5, -6.0]);
+    addLightPanel(5.5, 5.5, 0xffbe93, 1.5, [10.5, 6.0, -5.0]);
+
+    // Small hard sparkle from above — a crisp pinpoint glint on metal & glass rims
+    addLightPanel(1.6, 1.6, 0xffffff, 18.0, [1.8, 7.5, 3.0]);
+  }
 
   const rt = pmrem.fromScene(envScene, 0.035);
   const envMap = rt.texture;

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DA Vessels · Стенд качества «Волшебное зелье»</title>
+<style>
+  :root { color-scheme: dark; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: radial-gradient(120% 90% at 50% 0%, #161c2c 0%, #0b0e17 60%, #07080d 100%);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #e8ecf5;
+  }
+
+  #app { display: flex; height: 100%; }
+  #stage { position: relative; flex: 1; min-width: 0; }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  #scene:active { cursor: grabbing; }
+  #hint {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: #8b96af; background: rgba(10,13,21,0.6);
+    border: 1px solid rgba(255,255,255,0.07); border-radius: 999px;
+    padding: 6px 16px; pointer-events: none; white-space: nowrap;
+    max-width: 92%; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  #panel {
+    width: 322px; flex: none; padding: 18px 18px 24px;
+    background: rgba(11,14,23,0.92); border-left: 1px solid rgba(255,255,255,0.07);
+    overflow-y: auto;
+  }
+  #panel h1 { font-size: 17px; font-weight: 650; }
+  #panel .sub { font-size: 11.5px; color: #8b96af; margin-top: 4px; line-height: 1.45; }
+  #panel section { margin-top: 16px; }
+  #panel h2 {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+    color: #7e89a3; margin-bottom: 8px;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font: inherit; font-size: 12px; color: #cdd6e8; background: #1a2130;
+    border: 1px solid rgba(255,255,255,0.08); border-radius: 8px;
+    padding: 6px 11px; cursor: pointer;
+  }
+  .chip:hover { background: #232c40; }
+  .chip.active {
+    background: linear-gradient(90deg,#6d28d9,#2563eb); color: #fff;
+    border-color: transparent; font-weight: 600;
+  }
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 12.5px; color: #cdd6e8; margin: 9px 0;
+  }
+  .row input[type="range"] { flex: 1; accent-color: #8b5cf6; }
+  .row input[type="color"] {
+    width: 42px; height: 26px; border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 6px; background: none; padding: 1px; cursor: pointer;
+  }
+  .row input[type="checkbox"] { width: 16px; height: 16px; accent-color: #8b5cf6; }
+  .row span { color: #8b96af; font-size: 11.5px; min-width: 34px; text-align: right; }
+  .big {
+    font: inherit; font-size: 13px; font-weight: 600; color: #fff; width: 100%;
+    background: linear-gradient(90deg,#6d28d9,#2563eb); border: none; border-radius: 10px;
+    padding: 10px 12px; cursor: pointer; margin-bottom: 10px;
+  }
+  .big:hover { filter: brightness(1.12); }
+  #stats {
+    margin-top: 16px; font-size: 11.5px; color: #7e89a3;
+    border-top: 1px solid rgba(255,255,255,0.07); padding-top: 10px;
+  }
+  #stats b { color: #cdd6e8; }
+
+  @media (max-width: 860px) {
+    #app { flex-direction: column; }
+    #stage { height: 56vh; flex: none; }
+    #panel { width: 100%; flex: 1; border-left: none; border-top: 1px solid rgba(255,255,255,0.07); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="scene"></canvas>
+    <div id="hint">Тяни мышью, чтобы покрутить склянку · жидкость плещется от вращения и доната</div>
+  </div>
+
+  <aside id="panel">
+    <h1>🧪 Волшебное зелье</h1>
+    <p class="sub">Стенд качества на настоящей форме из виджета DonationAlerts:
+      стекло с преломлением, плещущийся эликсир, пузырьки, пробка и латунный воротник.</p>
+
+    <section>
+      <h2>Сравнение качества</h2>
+      <div class="chips" id="grp-compare"></div>
+    </section>
+
+    <section>
+      <h2>Стиль оформления</h2>
+      <div class="chips" id="grp-style"></div>
+    </section>
+
+    <section>
+      <h2>Качество рендера</h2>
+      <div class="chips" id="grp-quality"></div>
+    </section>
+
+    <section>
+      <h2>Жидкость</h2>
+      <label class="row">Цвет эликсира
+        <input type="color" id="liquid-color" value="#7c3aed" />
+      </label>
+      <label class="row">Уровень
+        <input type="range" id="fill" min="0.1" max="0.9" step="0.01" value="0.48" />
+        <span id="fill-val">48%</span>
+      </label>
+      <label class="row">Подвижность плеска
+        <input type="range" id="wobble" min="0.15" max="1" step="0.01" value="0.78" />
+      </label>
+      <label class="row">Пробка на горлышке
+        <input type="checkbox" id="cork" checked />
+      </label>
+    </section>
+
+    <section>
+      <button id="donate" class="big">💥 Тест доната 500 ₽</button>
+      <label class="row">Автовращение
+        <input type="checkbox" id="autorot" />
+      </label>
+    </section>
+
+    <div id="stats">загрузка…</div>
+  </aside>
+</div>
+
+<script type="module" src="assets/js/demo/potion-demo.js"></script>
+</body>
+</html>

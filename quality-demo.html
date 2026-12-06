@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DA Vessels · Тест повышения качества 3D</title>
+<style>
+  :root { color-scheme: dark; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: #0a0d15;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #e8ecf5;
+  }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+
+  header.title {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    text-align: center; max-width: 760px; padding: 0 12px;
+  }
+  header.title h1 { font-size: 17px; font-weight: 650; letter-spacing: 0.2px; }
+  header.title p { font-size: 12px; color: #9aa5bd; margin-top: 4px; line-height: 1.45; }
+
+  /* Проецируемые 3D-теги (позиционируются из JS каждую кадр) */
+  .station-tag {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: 11px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase;
+    padding: 5px 14px; border-radius: 999px; white-space: nowrap;
+    text-shadow: none;
+  }
+  .station-tag.base  { background: #262d40; color: #aeb8d0; }
+  .station-tag.enh   { background: linear-gradient(90deg,#6d28d9,#2563eb); color: #fff; }
+
+  .obj-label {
+    position: absolute; transform: translate(-50%, 0);
+    font-size: 11.5px; color: #b9c2d8; white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.85);
+  }
+
+  .panel {
+    position: absolute; left: 14px; bottom: 52px; max-width: 268px;
+    background: rgba(10,13,21,0.78); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(6px);
+  }
+  .panel.collapsed { display: none; }
+  .panel-toggle {
+    position: absolute; left: 14px; bottom: 14px; pointer-events: auto;
+    background: rgba(10,13,21,0.85); border: 1px solid rgba(255,255,255,0.1);
+    color: #cdd6e8; font-size: 11.5px; border-radius: 8px; padding: 7px 12px; cursor: pointer;
+    font-family: inherit;
+  }
+  .panel-toggle:hover { background: rgba(30,36,52,0.9); }
+  @media (max-aspect-ratio: 21/20) {
+    header.title p { display: none; }
+    .stats {
+      left: auto; right: 10px; transform: none;
+      max-width: calc(100vw - 160px); white-space: normal; text-align: right;
+      font-size: 10px;
+    }
+  }
+  .panel h2 { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #8b96af; margin-bottom: 6px; }
+  .panel ul { list-style: none; font-size: 12px; color: #cdd6e8; line-height: 1.7; }
+  .panel ul li::before { content: '✓ '; color: #34d399; font-weight: 700; }
+  .panel .note { font-size: 10.5px; color: #5f6a82; line-height: 1.5; margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.07); padding-top: 7px; }
+
+  .stats {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    font-size: 11.5px; color: #7e89a3; background: rgba(10,13,21,0.72);
+    border: 1px solid rgba(255,255,255,0.07); border-radius: 8px;
+    padding: 6px 14px; letter-spacing: 0.3px; white-space: nowrap;
+  }
+  .stats b { color: #cdd6e8; font-weight: 600; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div class="hud">
+  <header class="title">
+    <h1>DA Vessels · Тест повышения качества 3D</h1>
+    <p>Слева/сверху — как выглядит сейчас. Справа/снизу — те же объекты с 4 улучшениями.
+       Объекты вращаются: следите за бликами на латуни и стекле. Крупный план:
+       <code>?view=base</code> / <code>?view=enhanced</code></p>
+  </header>
+
+  <div id="tags"></div>
+  <div id="object-labels"></div>
+
+  <button class="panel-toggle" id="panel-toggle">☰ Что улучшено</button>
+  <div class="panel" id="panel">
+    <h2>Что улучшено</h2>
+    <ul>
+      <li>Мягкие тени + контактная тень</li>
+      <li>Микро-детали: кракелюр, переплетение (normal-map)</li>
+      <li>Анизотропия латуни + sheen бархата</li>
+      <li>Обогащённая студия (env-карта)</li>
+    </ul>
+    <div class="note">Демо-страница (throwaway). Техники живут в gfx/materials.js и
+      gfx/studio.js — после утверждения переносятся в движок для всех 24 виджетов.</div>
+  </div>
+
+  <div class="stats" id="stats">загрузка…</div>
+</div>
+
+<script type="module" src="assets/js/demo/quality-demo.js"></script>
+</body>
+</html>
