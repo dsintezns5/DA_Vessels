@@ -32,6 +32,7 @@ import { createAnemoneWidget } from './anemone.js';
 import { createJellyWidget } from './jelly.js';
 import { createDigits67Widget } from './numbers.js';
 import { createCatWidget } from './cat.js';
+import { createTokyoWidget } from './tokyo.js';
 
 export const WIDGET_CATEGORIES = [
   { id: 'all', label: 'Все формы' },
@@ -335,6 +336,20 @@ export const WIDGETS = [
       glow: { type: 'range', min: 0.2, max: 1.2, step: 0.01, label: 'Тёплое свечение', def: 0.7 },
     },
     create: createCatWidget,
+  },
+  {
+    id: 'tokyo',
+    category: 'cozy',
+    icon: '🚋',
+    title: 'Улица Токио',
+    hint: 'Диорама Littlest Tokyo с улочкой, домиками и трамвайчиком, что кружит по кольцу; модель Glen Fox, CC Attribution',
+    tags: ['город', 'трамвай', 'диорама'],
+    defaultPalette: { liquid: '#f59e0b', glow: '#fcd34d', glass: '#2b3242', accent: '#38bdf8' },
+    schema: {
+      speed: { type: 'range', min: 0.25, max: 2.5, step: 0.05, label: 'Скорость трамвая', def: 1.0 },
+      glow: { type: 'range', min: 0.2, max: 1.5, step: 0.01, label: 'Огни города', def: 0.8 },
+    },
+    create: createTokyoWidget,
   },
 
   /* ==================== NEW: FANTASY / RPG / MAGIC (3) ==================== */

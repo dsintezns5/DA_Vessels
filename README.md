@@ -211,3 +211,10 @@ python3 -m http.server 8080
 - [Анализ DonationAlerts API, Centrifugo и CORS](docs/01-ANALYSIS.md)
 - [Архитектура движка, рендер-пайплайна и безопасности](docs/02-ARCHITECTURE.md)
 - [Код CORS-релея для Cloudflare Workers](worker/da-relay.js)
+
+## Credits / Атрибуция ассетов
+
+- **LittlestTokyo** — диорама виджета «Улица Токио» (	okyo): автор **Glen Fox**,
+  лицензия **CC Attribution 4.0** (https://creativecommons.org/licenses/by/4.0/),
+  оригинал: https://www.artstation.com/artwork/1AGwX
+  (используется как в официальном примере three.js webgl_animation_keyframes)
